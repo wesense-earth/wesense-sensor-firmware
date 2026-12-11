@@ -359,6 +359,7 @@ const bool REQUIRE_EXPLICIT_RESET_COMMAND = true;    // Require MQTT command to 
 #include <Preferences.h>  // For calibration state persistence
 #include <EEPROM.h>       // For emergency calibration backup
 #include "esp_partition.h" // For NVS partition diagnostics
+#include <esp_task_wdt.h>  // Task watchdog: reboot if loop() ever hangs
 
 // --- LoRaWAN (RadioLib) ---
 // RadioLib has excellent ESP32-S3 and multi-radio support
@@ -5185,6 +5186,11 @@ void handleWiFiReconnection() {
 static unsigned long lastMqttReconnectAttempt = 0;
 static int mqttConsecutiveFailures = 0;  // Track consecutive failures for socket reset
 static int mqttDnsFailures = 0;         // Track DNS failures separately
+// Recovery from hangs: a device that wedges (e.g. in a blocking connect) cannot receive the
+// MQTT "restart" command, so it must reboot itself.
+const uint32_t LOOP_WATCHDOG_TIMEOUT_MS = 60000;           // loop() must complete within 60s (setup is exempt)
+const unsigned long MQTT_DISCONNECT_RESTART_MS = 900000;   // 15 min without MQTT while WiFi is enabled
+static unsigned long mqttLastConnectedMs = 0;
 const unsigned long MQTT_RECONNECT_INTERVAL_MS = 10000; // Try every 10 seconds (enough time for TCP to reset)
 const unsigned long MQTT_DNS_FAIL_INTERVAL_MS = 30000;  // Back off to 30s when DNS is failing
 const int MQTT_FAILURES_BEFORE_SOCKET_RESET = 5;  // Reset socket after this many consecutive failures
@@ -9574,6 +9580,16 @@ void setup() {
   delay(1000);  // Brief pause to show "Ready!"
   Serial.println("About to enter main loop...");
   Serial.flush();
+
+  // Arm the watchdog last: setup() has long legitimate delays, loop() must not.
+  esp_task_wdt_config_t wdtConfig = {
+    .timeout_ms = LOOP_WATCHDOG_TIMEOUT_MS,
+    .idle_core_mask = (1U << portNUM_PROCESSORS) - 1,
+    .trigger_panic = true
+  };
+  ESP_ERROR_CHECK(esp_task_wdt_reconfigure(&wdtConfig));
+  ESP_ERROR_CHECK(esp_task_wdt_add(NULL));  // subscribe the Arduino loop task
+  mqttLastConnectedMs = millis();
 } 
 
 
@@ -10820,6 +10836,8 @@ uint32_t readAllSensors() {
 // MAIN LOOP
 // ======================
 void loop() {
+  esp_task_wdt_reset();
+
   // MQTT publish timer (only used when LoRaWAN is disabled)
   // When LoRaWAN is enabled, MQTT publishes happen during LoRaWAN's sensor read cycle
   static unsigned long lastMqttPublishTime = 0;
@@ -10978,6 +10996,19 @@ void loop() {
   // Handle WiFi reconnection (non-blocking)
   handleWiFiReconnection();
   
+  // Reboot if MQTT has been down too long (WiFi stuck, wedged socket, broker auth lost, ...)
+  if (ENABLE_WIFI && ENABLE_MQTT && !WIFI_STOP_AFTER_TIME_SYNC) {
+    if (client.connected()) {
+      mqttLastConnectedMs = millis();
+    } else if (millis() - mqttLastConnectedMs >= MQTT_DISCONNECT_RESTART_MS) {
+      Serial.println("MQTT down for 15 min - restarting");
+      syslog.warning("MQTT down " + String((millis() - mqttLastConnectedMs) / 1000) +
+                     "s wifi=" + String(wifiConnected ? "up" : "down") + " - restarting");
+      delay(500);  // let the UDP syslog packet leave
+      ESP.restart();
+    }
+  }
+
   // Handle MQTT (non-blocking)
   if (wifiConnected && ENABLE_MQTT) {
     if (!client.connected()) {
