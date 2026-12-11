@@ -130,8 +130,12 @@ const float FIXED_LATITUDE = FIXED_LAT;           // Latitude in decimal degrees
 const float FIXED_LONGITUDE = FIXED_LON;          // Longitude in decimal degrees
 const float FIXED_ALTITUDE = FIXED_ALT;           // Altitude in meters above sea level
 
-typedef enum { GPS_PRIVACY_FULL = 0, GPS_PRIVACY_REDUCED = 1, GPS_PRIVACY_OBFUSCATED = 2 } GpsPrivacyMode;
-const GpsPrivacyMode GPS_PRIVACY_MODE = GPS_PRIVACY_OBFUSCATED;  // FULL (~1m), REDUCED (~1km), OBFUSCATED (±100m jitter)
+// Location privacy for published coordinates:
+//   GPS_PRIVACY_OBFUSCATED - on, rounded to about 100 m (default)
+//   GPS_PRIVACY_REDUCED    - on, rounded to about 1 km
+//   GPS_PRIVACY_OFF        - disabled, publishes the accurate position
+#include "location_privacy.h"
+const GpsPrivacyMode GPS_PRIVACY_MODE = GPS_PRIVACY_OBFUSCATED;
 
 // === TIME - NTP Configuration ===
 const char* ntp_server = "pool.ntp.org";

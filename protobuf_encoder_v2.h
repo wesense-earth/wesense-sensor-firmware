@@ -228,25 +228,9 @@ public:
         // === WIFI-ONLY FIELDS (omit for LoRa to save bandwidth) ===
         // LoRa devices send DeviceMetadataV2 separately for caching
         if (transportMode == TRANSPORT_WIFI) {
-            // Location (apply GPS privacy if configured)
-            double lat = getLatitude();
-            double lon = getLongitude();
-
-            #ifdef GPS_PRIVACY_MODE
-            switch (GPS_PRIVACY_MODE) {
-                case GPS_PRIVACY_REDUCED:
-                    lat = round(lat * 100.0) / 100.0;
-                    lon = round(lon * 100.0) / 100.0;
-                    break;
-                case GPS_PRIVACY_OBFUSCATED:
-                    lat += (random(-100, 100) / 100000.0);
-                    lon += (random(-100, 100) / 100000.0);
-                    break;
-            }
-            #endif
-
-            msg.latitude_e5 = (int32_t)(lat * 100000);
-            msg.longitude_e5 = (int32_t)(lon * 100000);
+            // Location
+            msg.latitude_e5 = locationE5(getLatitude(), GPS_PRIVACY_MODE);
+            msg.longitude_e5 = locationE5(getLongitude(), GPS_PRIVACY_MODE);
 
             // Altitude in centimeters (v2.1)
             float altMeters = getAltitudeMeters();
@@ -470,8 +454,8 @@ public:
         msg.timestamp = getCurrentUnixTime();
 
         // Location
-        msg.latitude_e5 = (int32_t)(getLatitude() * 100000);
-        msg.longitude_e5 = (int32_t)(getLongitude() * 100000);
+        msg.latitude_e5 = locationE5(getLatitude(), GPS_PRIVACY_MODE);
+        msg.longitude_e5 = locationE5(getLongitude(), GPS_PRIVACY_MODE);
         msg.altitude_cm = (int32_t)(getAltitudeMeters() * 100);
 
         // Device info
