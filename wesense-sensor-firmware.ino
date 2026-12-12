@@ -63,6 +63,7 @@ const bool DISABLE_SGP41 = false;                 // VOC/NOx air quality
 const bool DISABLE_BMP280 = false;                // Barometric pressure
 const bool DISABLE_BMP390 = false;                // Barometric pressure (BMP390L, higher precision)
 const bool DISABLE_MS5611 = false;                // Barometric pressure (high precision altimeter)
+const bool NODE_ABOVE_3000M = false;              // Set true above 3000 m, where a genuine MS5611 reads under 700 hPa
 const bool DISABLE_BME680 = false;                // Pressure + gas resistance
 const bool DISABLE_PMS5003 = false;               // Particulate matter PM1/2.5/10
 const bool DISABLE_INA219 = false;                // DC power monitor
@@ -9089,8 +9090,8 @@ void setup() {
         }
 
         // Auto-detect MS5607 or clones that need factor 2 fix
-        // If pressure is unreasonably low (< 700 hPa = higher than Everest), try mathMode=1
-        if (testPressure < 700.0) {
+        // Below 3000 m, a reading under 700 hPa is not credible, so try mathMode=1
+        if (!NODE_ABOVE_3000M && testPressure < 700.0) {
           if (ENABLE_DEBUG_OUTPUT) {
             Serial.println("  Pressure too low - trying MS5607/clone mathMode (factor 2 fix)...");
           }
