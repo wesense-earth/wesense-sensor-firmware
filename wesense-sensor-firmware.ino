@@ -88,7 +88,7 @@ const bool DISABLE_BME680_TEMPERATURE = false;    // Disable temp reading from B
 const bool DISABLE_BME680_HUMIDITY = false;       // Disable humidity reading from BME680
 const bool DISABLE_BMP280_TEMPERATURE = false;    // Disable temp reading from BMP280 (keep pressure)
 const bool DISABLE_BMP390_TEMPERATURE = false;    // Disable temp reading from BMP390 (keep pressure)
-const bool DISABLE_MS5611_TEMPERATURE = false;    // Disable temp reading from MS5611 (keep pressure)
+const bool DISABLE_MS5611_TEMPERATURE = true;     // Disable temp reading from MS5611 (keep pressure)
 // CO2-only sensors (single reading type)
 const bool DISABLE_CM1106C_CO2 = false;           // Disable CO2 reading from CM1106-C I2C
 const bool DISABLE_C8_CO2_CO2 = false;            // Disable CO2 reading from CM1106-C UART
