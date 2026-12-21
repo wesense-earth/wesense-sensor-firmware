@@ -4425,6 +4425,24 @@ unsigned long getRemainingCalibrationMs(const String& sensorName) {
 // CO2 is at bytes 6-7: 0x0203 = 515 ppm
 // =============================================================================
 
+// Both UART sensors stream frames continuously. Drop what is buffered and wait for the next
+// frame header, otherwise we parse the oldest queued frame (80 minutes old at 5-minute reads).
+bool syncToFreshFrame() {
+  while (PMS5003Serial.available() > 0) PMS5003Serial.read();
+  unsigned long start = millis();
+  uint8_t previous = 0;
+  while (millis() - start < 3000) {
+    if (PMS5003Serial.available() == 0) {
+      delay(1);
+      continue;
+    }
+    uint8_t current = PMS5003Serial.read();
+    if (previous == 0x42 && current == 0x4D) return true;
+    previous = current;
+  }
+  return false;
+}
+
 // Read CO2 data from UART sensor using Plantower-style framing
 bool readC8CO2Data(C8CO2Data &data) {
   // This C8 uses fixed 16-byte frames with 0x42 0x4D header
@@ -4436,36 +4454,14 @@ bool readC8CO2Data(C8CO2Data &data) {
   data.co2_ppm = 0;
   data.status = 0;
   
-  int bytesChecked = 0;
-  int index = 0;
-  bool frameFound = false;
-  unsigned long timeout = millis() + 2000;
-  
-  // Look for 0x42 0x4D header
-  while (millis() < timeout && PMS5003Serial.available() > 0) {
-    uint8_t byte1 = PMS5003Serial.read();
-    bytesChecked++;
-    
-    if (byte1 == 0x42 && PMS5003Serial.available() > 0) {
-      uint8_t byte2 = PMS5003Serial.read();
-      bytesChecked++;
-      
-      if (byte2 == 0x4D) {
-        frame[0] = byte1;
-        frame[1] = byte2;
-        index = 2;
-        frameFound = true;
-        break;
-      }
-    }
-  }
-  
-  if (!frameFound) {
+  if (!syncToFreshFrame()) {
     return false;
   }
-  
+  frame[0] = 0x42;
+  frame[1] = 0x4D;
+  int index = 2;
   // Read the rest of the 16-byte frame
-  timeout = millis() + 1000;
+  unsigned long timeout = millis() + 1000;
   while (index < FRAME_LENGTH && millis() < timeout) {
     if (PMS5003Serial.available() > 0) {
       frame[index++] = PMS5003Serial.read();
@@ -4580,42 +4576,20 @@ bool detectC8CO2() {
 bool readPMS5003Data(PMS5003Data &data) {
   const uint8_t PMS5003_FRAME_LENGTH = 32;
   uint8_t buffer[PMS5003_FRAME_LENGTH];
-  int index = 0;
-  bool frameFound = false;
-  unsigned long timeout = millis() + 2000; // 2 second timeout
-  
   // Clear any existing data in the structure
   data.valid = false;
-  
-  // Look for frame header (0x42, 0x4D)
-  int bytesChecked = 0;
-  while (millis() < timeout && PMS5003Serial.available() > 0) {
-    uint8_t byte1 = PMS5003Serial.read();
-    bytesChecked++;
-    if (byte1 == 0x42 && PMS5003Serial.available() > 0) {
-      uint8_t byte2 = PMS5003Serial.read();
-      bytesChecked++;
-      if (byte2 == 0x4D) {
-        buffer[0] = byte1;
-        buffer[1] = byte2;
-        index = 2;
-        frameFound = true;
-        break;
-      }
-    }
-  }
-  
-  if (!frameFound) {
-    if (ENABLE_DEBUG_OUTPUT && bytesChecked > 0) {
-      Serial.print("PMS5003: No frame header found after checking ");
-      Serial.print(bytesChecked);
-      Serial.println(" bytes");
+
+  if (!syncToFreshFrame()) {
+    if (ENABLE_DEBUG_OUTPUT) {
+      Serial.println("PMS5003: No frame header within 3 seconds");
     }
     return false;
   }
-  
+  buffer[0] = 0x42;
+  buffer[1] = 0x4D;
+  int index = 2;
   // Read the rest of the frame
-  timeout = millis() + 1000; // 1 second timeout for rest of frame
+  unsigned long timeout = millis() + 1000; // 1 second timeout for rest of frame
   while (index < PMS5003_FRAME_LENGTH && millis() < timeout) {
     if (PMS5003Serial.available() > 0) {
       buffer[index] = PMS5003Serial.read();
