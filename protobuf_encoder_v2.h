@@ -60,6 +60,8 @@ wesense_homebrew_v2_BoardType mapBoardTypeV2(BoardType type) {
             return wesense_homebrew_v2_BoardType_ESP32_C3_DEVKIT;
         case BOARD_ESP32_C6_BEETLE:
             return wesense_homebrew_v2_BoardType_DFROBOT_ESP32_C6_BEETLE;
+        case BOARD_ESP32_C6_GENERIC:
+            return wesense_homebrew_v2_BoardType_ESP32_C6_DEVKIT;
         default:
             return wesense_homebrew_v2_BoardType_CUSTOM_HOMEBREW;
     }

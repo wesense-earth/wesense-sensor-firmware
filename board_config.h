@@ -17,7 +17,8 @@ enum BoardType {
     BOARD_TBEAM_V07,
     BOARD_TBEAM_V10,
     BOARD_TBEAM_V11,
-    BOARD_TBEAM_T3_S3_V12
+    BOARD_TBEAM_T3_S3_V12,
+    BOARD_ESP32_C6_GENERIC
 };
 
 // Board configuration structure
@@ -61,6 +62,10 @@ struct BoardConfig {
     
     // Built-in LED pin (if present)
     int led_pin;
+
+    // Battery sense on an ADC pin (boards without a PMU): -1 = none known
+    int battery_pin;
+    float battery_ratio;  // Cell voltage / pin voltage
 };
 
 // Forward declaration for user override
@@ -77,8 +82,12 @@ BoardType detectBoard() {
     #endif
     // Method 1: Check for ESP32-C6 compile target
 #ifdef CONFIG_IDF_TARGET_ESP32C6
-    // If compiling for ESP32-C6, assume it's the Beetle board
+    // Only the Arduino board selection can tell a Beetle from any other C6
+  #ifdef ARDUINO_DFROBOT_BEETLE_ESP32C6
     return BOARD_ESP32_C6_BEETLE;
+  #else
+    return BOARD_ESP32_C6_GENERIC;
+  #endif
 #endif
 
     // Method 2: Check for ESP32-C3 compile target
@@ -203,6 +212,8 @@ BoardConfig getBoardConfig(BoardType type = BOARD_UNKNOWN) {
     }
     
     BoardConfig config = {};
+    config.battery_pin = -1;
+    config.battery_ratio = 2.0;  // Equal resistors, also assumed for BATTERY_ADC_PIN
     
     switch (type) {
         case BOARD_TBEAM_V10:
@@ -264,7 +275,7 @@ BoardConfig getBoardConfig(BoardType type = BOARD_UNKNOWN) {
             config.type = type;
             config.name = "T-Beam T3 S3 v1.2";
             config.hasLoRa = true;   // Built-in SX1262 LoRa module
-            config.hasPMU = true;    // Built-in AXP2101 PMU
+            config.hasPMU = false;   // No PMU on this board (LilyGo-LoRa-Series utilities.h)
             config.hasGPS = false;   // No built-in GPS module (variant dependent)
             config.hasDualI2C = true; // ESP32-S3 supports dual I2C
             config.sda_pin = 18;  // T-Beam S3 I2C SDA (OLED/PMU) - hardwired, not accessible
@@ -288,6 +299,7 @@ BoardConfig getBoardConfig(BoardType type = BOARD_UNKNOWN) {
             config.pms5003_tx = 15;  // GPIO15 for PMS5003 RX -> ESP32-S3 TX
             config.pmu_address = 0x34; // AXP2101 address
             config.led_pin = 4;      // T-Beam S3 built-in LED
+            config.battery_pin = 1;  // 100k/100k (LilyGo-LoRa-Series utilities.h, T3_S3_V1_2)
             break;
             
         case BOARD_ESP32_C3_GENERIC:
@@ -322,8 +334,9 @@ BoardConfig getBoardConfig(BoardType type = BOARD_UNKNOWN) {
             break;
             
         case BOARD_ESP32_C6_BEETLE:
-            config.type = BOARD_ESP32_C6_BEETLE;
-            config.name = "DFRobot Beetle ESP32-C6 Mini";
+        case BOARD_ESP32_C6_GENERIC:  // Same wiring; no on-board LED or battery sense assumed
+            config.type = type;
+            config.name = type == BOARD_ESP32_C6_BEETLE ? "DFRobot Beetle ESP32-C6 Mini" : "ESP32-C6 Generic";
             config.hasLoRa = false;  // No built-in LoRa module
             config.hasPMU = false;   // No built-in PMU
             config.hasGPS = false;   // No built-in GPS
@@ -348,7 +361,9 @@ BoardConfig getBoardConfig(BoardType type = BOARD_UNKNOWN) {
             config.pms5003_rx = 17; // GPIO17 RX (labeled) for PMS5003 TX -> ESP32-C6 RX
             config.pms5003_tx = 16; // GPIO16 TX (labeled) for PMS5003 RX -> ESP32-C6 TX
             config.pmu_address = 0x00;
-            config.led_pin = 15; // ESP32-C6 Beetle built-in LED
+            config.led_pin = type == BOARD_ESP32_C6_BEETLE ? 15 : -1;
+            // Beetle: 1M/1M (DFRobot DFR1117 schematics V1.0 and V1.1)
+            config.battery_pin = type == BOARD_ESP32_C6_BEETLE ? 0 : -1;
             break;
             
         case BOARD_ESP32_S3_GENERIC:

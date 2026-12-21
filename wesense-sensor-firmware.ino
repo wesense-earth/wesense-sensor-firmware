@@ -136,6 +136,7 @@ const float FIXED_ALTITUDE = FIXED_ALT;           // Altitude in meters above se
 //   GPS_PRIVACY_REDUCED    - on, rounded to about 1 km
 //   GPS_PRIVACY_OFF        - disabled, publishes the accurate position
 #include "location_privacy.h"
+#include "battery_adc.h"
 const GpsPrivacyMode GPS_PRIVACY_MODE = GPS_PRIVACY_OBFUSCATED;
 
 // === TIME - NTP Configuration ===
@@ -283,6 +284,12 @@ const unsigned long BUTTON_DEBOUNCE_MS = 50; // Button debounce time
 // --- INA219 Configuration ---
 const uint8_t INA219_I2C_ADDRESS = 0x40; // Default INA219 address (0x40-0x4F depending on A0/A1 pins)
 // Board specs: Bus Voltage 0-26V, Max Current 3.2A, VCC/Logic 3-5V
+
+// --- Battery Monitoring ---
+// Automatic: the board's PMU, or else its battery sense pin (board_config.h).
+// Custom builds (including the WeSense solar node: set 0): the GPIO of a 2:1 divider across
+// a single lithium cell. -1 = use the board's, if it has one.
+const int BATTERY_ADC_PIN = -1;
 
 // --- Board Detection Override ---
 const bool FORCE_TBEAM_T3_S3_V12 = false;  // Force T-Beam T3 S3 detection
@@ -2078,6 +2085,7 @@ bool tmp117Available = false;
 
 XPowersAXP2101 PMU;
 bool pmuAvailable = false;
+int batterySensePin = -1;  // Chosen once in setup(); -1 = not reading a pin
 
 TinyGPSPlus gps;
 bool gpsAvailable = false;
@@ -7948,6 +7956,19 @@ void setup() {
     Serial.println("  PMU disabled by configuration");
   }
 
+  // Battery monitoring method, chosen once
+  if (!DISABLE_PMU && HAS_PMU()) {
+    Serial.println(pmuAvailable ? "Battery monitoring: PMU"
+                                : "Battery monitoring: none - this board's PMU failed to initialise");
+  } else {
+    batterySensePin = BATTERY_ADC_PIN >= 0 ? BATTERY_ADC_PIN : g_boardConfig.battery_pin;
+    if (batterySensePin >= 0) {
+      Serial.printf("Battery monitoring: GPIO%d, divider %.1f:1\n", batterySensePin, g_boardConfig.battery_ratio);
+    } else {
+      Serial.println("Battery monitoring: none - no sense pin known for this board");
+    }
+  }
+
   // Initialize display early so boot status shows from the start
   initDisplayEarly();
   
@@ -10396,6 +10417,24 @@ uint32_t readAllSensors() {
 
     // Battery level is what we track in currentBestReadings
     updateSensorReading("battery", batteryPercent, "AXP2101", 1, "battery_percent");
+  }
+
+  // --- Battery Monitor (divider on an ADC pin) ---
+  if (batterySensePin >= 0) {
+    uint32_t millivolts = 0;
+    for (int i = 0; i < 16; i++) millivolts += analogReadMilliVolts(batterySensePin);
+    float batteryVoltage = millivolts / 16.0 / 1000.0 * g_boardConfig.battery_ratio;
+
+    if (batteryVoltage < BATTERY_MIN_PRESENT_V) {
+      Serial.printf("Battery ADC: %.2f V on GPIO%d is not a battery - check the cell, divider and pin\n",
+        batteryVoltage, batterySensePin);
+    } else {
+      float batteryPercent = batteryPercentFromVolts(batteryVoltage);
+      Serial.printf("Battery ADC: %.2f V, Level: %.0f%%\n", batteryVoltage, batteryPercent);
+      // Priority 2: an INA219, if fitted, keeps the single voltage slot
+      updateSensorReading("voltage", batteryVoltage, "BATTERY_ADC", 2, "battery_voltage");
+      updateSensorReading("battery", batteryPercent, "BATTERY_ADC", 1, "battery_percent");
+    }
   }
 
   Serial.println("============================================");
