@@ -231,7 +231,6 @@ const bool SYSLOG_INCLUDE_HEAP = true;            // Include heap info in period
 
 // --- I2C Sensor Addresses ---
 const uint8_t SCD4X_I2C_ADDRESS = 0x62;
-const uint8_t SCD30_I2C_ADDRESS = 0x61;
 const uint8_t CM1106C_I2C_ADDRESS = 0x31;
 
 // --- SCD4x/SCD30 Compensation Strategy ---
@@ -272,7 +271,6 @@ const uint8_t DISPLAY_HEIGHT = 64;        // OLED display height in pixels
 // Auto-detect probes the chip via status register to identify SSD1306 vs SH1106
 const uint8_t DISPLAY_DRIVER_TYPE = 0;
 const unsigned long DISPLAY_UPDATE_INTERVAL_MS = 2000; // Update display every 2 seconds
-const unsigned long DISPLAY_ROTATION_INTERVAL_MS = 5000; // Rotate between screens every 5 seconds
 const unsigned long DISPLAY_TIMEOUT_MS = 600000; // Turn off display after 10 minutes (600,000ms)
 // Boot button pin varies by ESP32 variant
 #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
@@ -284,8 +282,6 @@ const unsigned long BUTTON_DEBOUNCE_MS = 50; // Button debounce time
 
 // --- INA219 Configuration ---
 const uint8_t INA219_I2C_ADDRESS = 0x40; // Default INA219 address (0x40-0x4F depending on A0/A1 pins)
-const float INA219_SHUNT_OHMS = 0.1;     // Shunt resistor value in ohms (typical: 0.1Ω)
-const float INA219_MAX_EXPECTED_AMPS = 3.2; // Maximum current capability (3.2A per board specs)
 // Board specs: Bus Voltage 0-26V, Max Current 3.2A, VCC/Logic 3-5V
 
 // --- Board Detection Override ---
@@ -318,14 +314,10 @@ const char* FIRMWARE_VERSION = "v2025.12.1";
 // --- Ultra-Robust Calibration Persistence Configuration ---
 // Multiple protection layers for 7-day calibrations on deployed sensors
 const int EEPROM_BACKUP_SLOTS = 3;           // Multiple EEPROM backup slots
-const int NVS_BACKUP_NAMESPACES = 2;         // Multiple NVS namespaces  
-const unsigned long EMERGENCY_SAVE_INTERVAL = 3600000; // Save every hour during calibration
-const bool ENABLE_PARANOID_VALIDATION = true; // Extra integrity checks
 
 // --- Write Protection Against Calibration Data Loss ---
 const bool ENABLE_BACKUP_WRITE_PROTECTION = true;    // Prevent overwriting valuable backups
 const unsigned long MIN_CALIBRATION_AGE_TO_PROTECT = 3600; // Protect calibration data older than 1 hour
-const bool REQUIRE_EXPLICIT_RESET_COMMAND = true;    // Require MQTT command to reset calibration
 
 // ==========================================================
 // DEVELOPER CONFIGURATION ENDS
@@ -360,7 +352,6 @@ const bool REQUIRE_EXPLICIT_RESET_COMMAND = true;    // Require MQTT command to 
   #endif
 #endif
 #include <time.h>
-#include <set>
 #include <Preferences.h>  // For calibration state persistence
 #include <EEPROM.h>       // For emergency calibration backup
 #include "esp_partition.h" // For NVS partition diagnostics
@@ -422,7 +413,6 @@ void publishSensorData(const char* topicSuffix, float value);
 void publishAllSensorsMQTT(uint32_t cycleTimestamp);  // V2 consolidated protobuf publishing
 bool shouldPublishSensorData(const String& sensorName);
 bool shouldPublishSensorData(const String& sensorName, const char* measurementType);
-bool shouldPublishSensorData();
 void publishCommandResult(const String& status, const String& message, const String& commandPath);
 String getTimestamp();
 String getTimestampUTC();
@@ -1237,14 +1227,7 @@ static int lastDisplayScreenForScroll = -1;              // Track screen changes
 
 RTC_DATA_ATTR uint32_t rtc_bootCount = 0;            // Increments on each wake
 RTC_DATA_ATTR uint32_t rtc_wakeCount = 0;            // Wakes since cold boot
-RTC_DATA_ATTR uint32_t rtc_lastTxTimestamp = 0;      // Unix timestamp of last TX
 RTC_DATA_ATTR bool rtc_deepSleepActive = false;      // True if we entered deep sleep
-
-// GPS coordinate cache (avoid GPS fix every wake)
-RTC_DATA_ATTR float rtc_lastGpsLat = 0.0f;
-RTC_DATA_ATTR float rtc_lastGpsLon = 0.0f;
-RTC_DATA_ATTR float rtc_lastGpsAlt = 0.0f;
-RTC_DATA_ATTR uint32_t rtc_lastGpsSyncTime = 0;
 
 // LoRaWAN session state (RadioLib buffer format)
 // Session in RTC (can be lost - will rejoin), nonces in NVS (must survive power loss)
@@ -1286,9 +1269,6 @@ struct {
   // Gas resistance (BME680)
   SensorReading gas_resistance = {0, "", 99, false, 0};
 } currentBestReadings;
-
-// Timestamp of the last sensor read cycle (for LoRaWAN single-timestamp mode)
-uint32_t lastSensorReadCycleTimestamp = 0;
 
 // ==========================
 // LORAWAN INITIALIZATION & FUNCTIONS
@@ -2022,22 +2002,6 @@ void handleCalibrationCompletion(const String& sensorName) {
   }
 }
 
-// Get best available temperature for SGP41 compensation
-float getBestTemperatureForSGP41() {
-  if (currentBestReadings.temperature.valid) {
-    return currentBestReadings.temperature.value;
-  }
-  return -999.0f; // No valid temperature available
-}
-
-// Get best available humidity for SGP41 compensation
-float getBestHumidityForSGP41() {
-  if (currentBestReadings.humidity.valid) {
-    return currentBestReadings.humidity.value;
-  }
-  return -999.0f; // No valid humidity available
-}
-
 // Get best available pressure for SCD4x compensation
 // SparkFun SCD4x library supports setAmbientPressure() for pressure compensation
 float getBestPressureForSCD4x() {
@@ -2515,13 +2479,6 @@ void debugPrintln(const String& message) {
   }
 }
 
-void debugPrint(const String& message) {
-  if (ENABLE_DEBUG_OUTPUT) {
-    Serial.print(message);
-  }
-}
-
-
 // ======================
 // GLOBAL VARIABLES ENDS
 // ======================
@@ -2650,16 +2607,6 @@ unsigned long getCalibrationPeriod(const String& sensorName) {
 // ======================
 // CALIBRATION STATE PERSISTENCE
 // ======================
-
-// Helper function to format interval for display
-String formatInterval(unsigned long intervalMs) {
-  unsigned long hours = intervalMs / 3600000;
-  if (hours >= 24) {
-    return String(hours / 24) + " day" + (hours / 24 > 1 ? "s" : "");
-  } else {
-    return String(hours) + " hour" + (hours > 1 ? "s" : "");
-  }
-}
 
 // Calculate simple checksum for backup data integrity
 uint32_t calculateChecksum(const CalibrationBackup* backup) {
@@ -3659,12 +3606,6 @@ bool shouldPublishSensorData(const String& sensorName, const char* measurementTy
   return true;
 }
 
-// Legacy function for backward compatibility
-bool shouldPublishSensorData() {
-  // Return false if ANY sensor is in testing mode, true otherwise
-  return !sensorCalibrationStates.globalTestingMode;
-}
-
 // Toggle global testing mode (via MQTT command)
 void setTestingMode(bool enabled) {
   if (!ENABLE_TESTING_MODE) {
@@ -4029,33 +3970,6 @@ void publishDiagnosticReading(const String& sensorName, const String& measuremen
   }
 }
 
-// Enhanced sensor data publishing with calibration monitoring
-bool publishSensorDataWithMonitoring(const String& sensorName, const char* mqtt_topic, const String& measurement, float value, const String& unit) {
-  // Use measurement-type aware check - basic environmental readings always publish
-  bool shouldPublish = shouldPublishSensorData(sensorName, measurement.c_str());
-  
-  if (shouldPublish) {
-    // Normal publication - use direct publishing to avoid recursion
-    publishSensorDataWithCalibration(mqtt_topic, value, sensorName);
-    return true;
-  } else {
-    // Data suppressed, but publish diagnostic if monitoring enabled
-    if (ENABLE_CALIBRATION_MONITORING && PUBLISH_RAW_READINGS_DURING_CALIBRATION) {
-      publishDiagnosticReading(sensorName, measurement, value, unit);
-    }
-    
-    if (ENABLE_DEBUG_OUTPUT) {
-      String suppressedMsg = "Data suppressed (" + getSensorCalibrationStatus(sensorName) + "): " + measurement + " from " + sensorName + " = " + String(value, 2);
-      if (unit.length() > 0) {
-        suppressedMsg += " " + unit;
-      }
-      suppressedMsg += " (diagnostic published)";
-      debugPrintln(suppressedMsg);
-    }
-    return false;
-  }
-}
-
 // Publish periodic calibration status summary
 void publishCalibrationDiagnostics() {
   static bool lastPublishWasSuccessful = false;
@@ -4412,7 +4326,6 @@ void enterDeepSleep(unsigned long sleepDurationMs) {
   // Update RTC tracking variables
   rtc_wakeCount++;
   rtc_deepSleepActive = true;
-  rtc_lastTxTimestamp = millis();
 
   Serial.print(F("[DeepSleep] Total wake cycles: "));
   Serial.println(rtc_wakeCount);
@@ -4496,203 +4409,6 @@ unsigned long getRemainingCalibrationMs(const String& sensorName) {
   
   return totalMs - elapsedMs;
 }
-
-uint16_t convertTempToTicks(float temperatureC) {
-  return (uint16_t)((temperatureC + 45.0f) * 65535.0f / 175.0f);
-}
-
-uint16_t convertRHToTicks(float relativeHumidity) {
-  return (uint16_t)(relativeHumidity * 65535.0f / 100.0f);
-}
-
-// =============================================================================
-// CM1106-C UART CO2 Sensor - Proper Protocol Implementation
-// Based on ESPHome CM1106 component and Cubic datasheet
-// Protocol: Send 0x11 0x01 0x01 0xED, receive 8-byte response
-// =============================================================================
-
-// Calculate CM1106 checksum: 256 - (sum of HEAD+LEN+CMD+DATA) % 256
-uint8_t cm1106UartChecksum(uint8_t* data, uint8_t len) {
-  uint8_t sum = 0;
-  for (uint8_t i = 0; i < len; i++) {  // Include all bytes from HEAD onwards
-    sum += data[i];
-  }
-  return 256 - sum;  // Wraps naturally for uint8_t
-}
-
-// Send read CO2 command to CM1106-C
-void sendCM1106ReadCommand() {
-  // CM1106 read command: 0x11 0x01 0x01 0xED
-  uint8_t cmd[4] = {0x11, 0x01, 0x01, 0xED};
-  PMS5003Serial.write(cmd, 4);
-  PMS5003Serial.flush();
-}
-
-// Read CO2 data from CM1106-C using proper protocol
-bool readCM1106Data(C8CO2Data &data) {
-  const uint8_t RESPONSE_LENGTH = 8;
-  uint8_t response[RESPONSE_LENGTH];
-
-  data.valid = false;
-  data.co2_ppm = 0;
-  data.co2_ppm_alt = 0;
-  data.status = 0;
-
-  // Clear RX buffer
-  while (PMS5003Serial.available() > 0) {
-    PMS5003Serial.read();
-  }
-
-  // Send read command
-  sendCM1106ReadCommand();
-
-  // Wait for response (up to 500ms)
-  unsigned long timeout = millis() + 500;
-  while (PMS5003Serial.available() < RESPONSE_LENGTH && millis() < timeout) {
-    delay(10);
-  }
-
-  if (PMS5003Serial.available() < RESPONSE_LENGTH) {
-    if (ENABLE_DEBUG_OUTPUT) {
-      Serial.print("CM1106-C: Timeout, only got ");
-      Serial.print(PMS5003Serial.available());
-      Serial.println(" bytes");
-    }
-    return false;
-  }
-
-  // Read response
-  for (int i = 0; i < RESPONSE_LENGTH; i++) {
-    response[i] = PMS5003Serial.read();
-  }
-
-  // Validate header: 0x16 0x05 0x01
-  if (response[0] != 0x16 || response[1] != 0x05 || response[2] != 0x01) {
-    if (ENABLE_DEBUG_OUTPUT) {
-      Serial.print("CM1106-C: Invalid header: 0x");
-      Serial.print(response[0], HEX);
-      Serial.print(" 0x");
-      Serial.print(response[1], HEX);
-      Serial.print(" 0x");
-      Serial.println(response[2], HEX);
-    }
-    return false;
-  }
-
-  // Validate checksum (byte 7 should be 256 - sum of bytes 1-6)
-  uint8_t expectedChecksum = cm1106UartChecksum(response, 7);
-  if (response[7] != expectedChecksum) {
-    if (ENABLE_DEBUG_OUTPUT) {
-      Serial.print("CM1106-C: Checksum mismatch. Got 0x");
-      Serial.print(response[7], HEX);
-      Serial.print(", expected 0x");
-      Serial.println(expectedChecksum, HEX);
-    }
-    // Continue anyway - some sensors have checksum quirks
-  }
-
-  // Extract CO2: bytes 3-4 (high byte, low byte)
-  uint16_t co2 = (response[3] << 8) | response[4];
-
-  // Validate range
-  if (co2 < 0 || co2 > 10000) {
-    if (ENABLE_DEBUG_OUTPUT) {
-      Serial.print("CM1106-C: CO2 out of range: ");
-      Serial.println(co2);
-    }
-    return false;
-  }
-
-  data.co2_ppm = co2;
-  data.co2_ppm_alt = co2;  // Same value for compatibility
-  data.status = response[5];  // DF3
-  data.checksum = response[7];
-  data.valid = true;
-
-  if (ENABLE_DEBUG_OUTPUT) {
-    Serial.print("CM1106-C: CO2 = ");
-    Serial.print(co2);
-    Serial.print(" ppm, DF3=0x");
-    Serial.print(response[5], HEX);
-    Serial.print(", DF4=0x");
-    Serial.println(response[6], HEX);
-  }
-
-  return true;
-}
-
-// Dump raw UART bytes for debugging
-void dumpCM1106RawBytes() {
-  Serial.println("CM1106-C: Raw byte dump (waiting 2s for data)...");
-
-  // Clear buffer
-  while (PMS5003Serial.available() > 0) {
-    PMS5003Serial.read();
-  }
-
-  delay(2000);  // Wait for sensor to send data
-
-  int bytesAvailable = PMS5003Serial.available();
-  Serial.print("CM1106-C: ");
-  Serial.print(bytesAvailable);
-  Serial.println(" bytes available");
-
-  if (bytesAvailable > 0) {
-    Serial.print("CM1106-C: Raw data: ");
-    int count = 0;
-    while (PMS5003Serial.available() > 0 && count < 50) {
-      uint8_t b = PMS5003Serial.read();
-      if (b < 0x10) Serial.print("0");
-      Serial.print(b, HEX);
-      Serial.print(" ");
-      count++;
-    }
-    Serial.println();
-  }
-}
-
-// Detect CM1106-C sensor on UART
-bool detectCM1106UART() {
-  if (ENABLE_DEBUG_OUTPUT) {
-    Serial.println("CM1106-C: Attempting detection...");
-    // First dump raw bytes to see what sensor is sending
-    dumpCM1106RawBytes();
-  }
-
-  // Try reading data multiple times using command protocol
-  for (int attempt = 0; attempt < 3; attempt++) {
-    if (readCM1106Data(c8co2Data)) {
-      if (ENABLE_DEBUG_OUTPUT) {
-        Serial.print("CM1106-C: Detected with reading: ");
-        Serial.print(c8co2Data.co2_ppm);
-        Serial.println(" ppm");
-      }
-      return true;
-    }
-    delay(300);
-  }
-
-  if (ENABLE_DEBUG_OUTPUT) {
-    Serial.println("CM1106-C: Command protocol failed, sensor may need TX/RX swap or use different protocol");
-  }
-  return false;
-}
-
-// =============================================================================
-// CM1106-C command protocol disabled - sensor uses Plantower-style streaming
-// Raw dump showed: 42 4D 0B 98 09 5D 02 03 01 2D 00 00 E2 00 06 B3
-// This is 16-byte Plantower framing, NOT CM1106-C command-response protocol
-// =============================================================================
-#if 0
-// Wrapper for compatibility with existing code
-bool readC8CO2Data(C8CO2Data &data) {
-  return readCM1106Data(data);
-}
-
-bool detectC8CO2() {
-  return detectCM1106UART();
-}
-#endif
 
 // =============================================================================
 // UART CO2 Sensor - Plantower-style 16-byte framing
@@ -6663,40 +6379,6 @@ void subscribeToCommandTopics() {
   }
 }
 
-// Publish SGP41 baseline status
-void publishSGP41BaselineStatus(int32_t voc_index, int32_t nox_index, uint16_t voc_raw, uint16_t nox_raw) {
-  if (!sgp41Available || !wifiConnected || !client.connected()) {
-    return;
-  }
-  
-  String topic = String(deviceTopicPrefix) + "/status/sgp41/baseline";
-  String payload;
-  
-  // Determine baseline status based on index values and raw readings
-  bool baselineEstablished = true;
-  String status = "stable";
-  
-  // Check if baseline is still establishing (typically first 12+ hours)
-  if ((voc_index == 0 && nox_index == 0) || (voc_index < 50 && nox_index < 50)) {
-    baselineEstablished = false;
-    status = "learning";
-  }
-  
-  // Calculate approximate runtime (estimation based on reading intervals)
-  unsigned long runtimeHours = millis() / 3600000; // Convert ms to hours
-  
-  String timestamp = USE_UTC_TIMESTAMPS ? getTimestampUTC() : getTimestamp();
-  payload = "{\"status\":\"" + status + "\",\"baseline_established\":" + String(baselineEstablished ? "true" : "false") + ",\"runtime_hours\":" + String(runtimeHours) + ",\"voc_raw\":" + String(voc_raw) + ",\"nox_raw\":" + String(nox_raw) + ",\"timestamp\":\"" + timestamp + "\",\"device_id\":\"" + String(deviceID) + "\"}";
-  
-  if (ENABLE_DEBUG_OUTPUT) {
-    Serial.print("SGP41 Baseline Status: "); Serial.print(status);
-    Serial.print(" (Runtime: "); Serial.print(runtimeHours); Serial.print("h)");
-    Serial.println();
-  }
-  
-  client.publish(topic.c_str(), payload.c_str());
-}
-
 // Publish SCD4x ASC (Automatic Self-Calibration) status
 void publishSCD4xASCStatus() {
   // Only publish if sensor is physically present (regardless of working status)
@@ -6762,64 +6444,6 @@ void publishSCD4xASCStatus() {
   client.publish(topic.c_str(), payload.c_str());
 }
 
-// Publish BME680 calibration status
-void publishBME680CalibrationStatus() {
-  if (!bme680Available || !wifiConnected || !client.connected()) {
-    return;
-  }
-  
-  String topic = String(deviceTopicPrefix) + "/status/bme680/calibration";
-  String calibrationStatus = getSensorCalibrationStatus("bme680");
-  bool dataActive = shouldPublishSensorData("bme680");
-  
-  String status;
-  if (calibrationStatus == "calibrated") {
-    status = "stable";
-  } else if (calibrationStatus.startsWith("calibrating_")) {
-    status = "stabilizing";
-  } else {
-    status = calibrationStatus;
-  }
-  
-  String timestamp = USE_UTC_TIMESTAMPS ? getTimestampUTC() : getTimestamp();
-  String payload = "{\"status\":\"" + status + "\",\"calibration_state\":\"" + calibrationStatus + "\",\"data_publishing\":" + String(dataActive ? "true" : "false") + ",\"timestamp\":\"" + timestamp + "\",\"device_id\":\"" + String(deviceID) + "\"}";
-  
-  if (ENABLE_DEBUG_OUTPUT) {
-    Serial.print("BME680 Calibration Status: "); Serial.println(status);
-  }
-  
-  client.publish(topic.c_str(), payload.c_str());
-}
-
-// Publish PMS5003 calibration status
-void publishPMS5003CalibrationStatus() {
-  if (!pms5003Available || !wifiConnected || !client.connected()) {
-    return;
-  }
-  
-  String topic = String(deviceTopicPrefix) + "/status/pms5003/calibration";
-  String calibrationStatus = getSensorCalibrationStatus("pms5003");
-  bool dataActive = shouldPublishSensorData("pms5003");
-  
-  String status;
-  if (calibrationStatus == "calibrated") {
-    status = "ready";
-  } else if (calibrationStatus.startsWith("calibrating_")) {
-    status = "warming_up";
-  } else {
-    status = calibrationStatus;
-  }
-  
-  String timestamp = USE_UTC_TIMESTAMPS ? getTimestampUTC() : getTimestamp();
-  String payload = "{\"status\":\"" + status + "\",\"calibration_state\":\"" + calibrationStatus + "\",\"data_publishing\":" + String(dataActive ? "true" : "false") + ",\"timestamp\":\"" + timestamp + "\",\"device_id\":\"" + String(deviceID) + "\"}";
-  
-  if (ENABLE_DEBUG_OUTPUT) {
-    Serial.print("PMS5003 Calibration Status: "); Serial.println(status);
-  }
-  
-  client.publish(topic.c_str(), payload.c_str());
-}
-
 // ============================================================================
 // PROTOBUF HELPER FUNCTIONS
 // ============================================================================
@@ -6835,11 +6459,6 @@ uint64_t getMacAsUint64() {
     macInt = (macInt << 8) | mac[i];
   }
   return macInt;
-}
-
-// Get timezone offset in seconds
-int32_t getTimezoneOffsetSec() {
-  return gmt_offset_sec + daylight_offset_sec;
 }
 
 // Get latitude from runtime location
@@ -8024,13 +7643,6 @@ void setLEDMode(bool fastMode) {
   fastBlinkMode = fastMode;
 }
 
-void turnOffLED() {
-  if (!DISABLE_STATUS_LED && g_boardConfig.led_pin >= 0) {
-    digitalWrite(g_boardConfig.led_pin, LOW);
-    ledState = false;
-  }
-}
-
 // ======================
 // SETUP FUNCTION
 // ======================
@@ -8091,7 +7703,6 @@ void setup() {
     rtc_wakeCount = 0;
     rtc_deepSleepActive = false;
     rtc_lorawanSessionValid = false;
-    rtc_lastTxTimestamp = 0;
 
     // Clear any stale session data on cold boot
     if (ENABLE_DEEP_SLEEP) {
@@ -10226,7 +9837,6 @@ void updateDisplay() {
 uint32_t readAllSensors() {
   // Capture cycle start timestamp (used by LoRaWAN for single-timestamp mode)
   uint32_t cycleStartTime = getCurrentUnixTime();
-  lastSensorReadCycleTimestamp = cycleStartTime;
 
   Serial.println("\n============================================");
   Serial.println("=== UNIFIED SENSOR READ CYCLE START ===");
