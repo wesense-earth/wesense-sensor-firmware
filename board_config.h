@@ -334,7 +334,7 @@ BoardConfig getBoardConfig(BoardType type = BOARD_UNKNOWN) {
             break;
             
         case BOARD_ESP32_C6_BEETLE:
-        case BOARD_ESP32_C6_GENERIC:  // Same wiring; no on-board LED or battery sense assumed
+        case BOARD_ESP32_C6_GENERIC:  // Same wiring; no on-board LED assumed
             config.type = type;
             config.name = type == BOARD_ESP32_C6_BEETLE ? "DFRobot Beetle ESP32-C6 Mini" : "ESP32-C6 Generic";
             config.hasLoRa = false;  // No built-in LoRa module
@@ -362,8 +362,9 @@ BoardConfig getBoardConfig(BoardType type = BOARD_UNKNOWN) {
             config.pms5003_tx = 16; // GPIO16 TX (labeled) for PMS5003 RX -> ESP32-C6 TX
             config.pmu_address = 0x00;
             config.led_pin = type == BOARD_ESP32_C6_BEETLE ? 15 : -1;
-            // Beetle: 1M/1M (DFRobot DFR1117 schematics V1.0 and V1.1)
-            config.battery_pin = type == BOARD_ESP32_C6_BEETLE ? 0 : -1;
+            // Beetle: 1M/1M (DFRobot DFR1117 schematics V1.0 and V1.1).
+            // Generic: the WeSense solar node, which builds as a plain C6, also has its divider here.
+            config.battery_pin = 0;
             break;
             
         case BOARD_ESP32_S3_GENERIC:

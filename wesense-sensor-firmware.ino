@@ -52,7 +52,7 @@ const char* mqtt_password = MQTT_PASSWORD;
 // These are "master off switches" - the sensor code won't exist in the firmware.
 const bool DISABLE_TMP117 = false;                // Temperature only (highest precision ±0.1°C)
 const bool DISABLE_SHT4X = false;                 // Temperature/Humidity (high precision)
-const char* SHT4X_VARIANT = "SHT41";              // Which SHT4x variant: "SHT40", "SHT41", or "SHT45"
+const char* SHT4X_VARIANT = "SHT45";              // Which SHT4x variant: "SHT40", "SHT41", or "SHT45"
                                                   // Important: SHT40 has known drift issues - set correctly for data quality tracking
 const bool DISABLE_AHT20 = false;                 // Temperature/Humidity (backup)
 const bool DISABLE_SCD4X = false;                 // CO2 sensor (SCD40/SCD41)
@@ -82,8 +82,8 @@ const bool DISABLE_AHT20_TEMPERATURE = false;     // Disable temp reading from A
 const bool DISABLE_AHT20_HUMIDITY = false;        // Disable humidity reading from AHT20
 const bool DISABLE_SCD4X_TEMPERATURE = false;     // Disable temp reading from SCD4x (keep CO2)
 const bool DISABLE_SCD4X_HUMIDITY = false;        // Disable humidity reading from SCD4x (keep CO2)
-const bool DISABLE_SCD30_TEMPERATURE = false;     // Disable temp reading from SCD30 (keep CO2)
-const bool DISABLE_SCD30_HUMIDITY = false;        // Disable humidity reading from SCD30 (keep CO2)
+const bool DISABLE_SCD30_TEMPERATURE = true;      // Disable temp reading from SCD30 (keep CO2): read 2 C high in testing
+const bool DISABLE_SCD30_HUMIDITY = true;         // Disable humidity reading from SCD30 (keep CO2): RH reads low when temp reads high
 const bool DISABLE_BME680_TEMPERATURE = false;    // Disable temp reading from BME680
 const bool DISABLE_BME680_HUMIDITY = false;       // Disable humidity reading from BME680
 const bool DISABLE_BMP280_TEMPERATURE = false;    // Disable temp reading from BMP280 (keep pressure)
@@ -287,7 +287,7 @@ const uint8_t INA219_I2C_ADDRESS = 0x40; // Default INA219 address (0x40-0x4F de
 
 // --- Battery Monitoring ---
 // Automatic: the board's PMU, or else its battery sense pin (board_config.h).
-// Custom builds (including the WeSense solar node: set 0): the GPIO of a 2:1 divider across
+// Custom builds: the GPIO of a 2:1 divider across
 // a single lithium cell. -1 = use the board's, if it has one.
 const int BATTERY_ADC_PIN = -1;
 
