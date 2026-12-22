@@ -1,5 +1,5 @@
 // The settings page: reads and writes a board's settings over USB serial (protocol: src/settings.h).
-import { BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, SENSITIVE, GROUPS } from './fields.js';
+import { BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, harmless, GROUPS } from './fields.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -52,7 +52,7 @@ function remember() {
 }
 
 // A single short line, as every setting is.
-const plain = (v) => typeof v === 'string' && v.length <= 200 && !/[\x00-\x1f\x7f\u2028\u2029]/.test(v);
+const plain = (v) => typeof v === 'string' && v.length <= 200 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v);   // no hidden or reordering characters
 
 // Puts saved values into the form. Returns how many changed.
 function fill(values, skip = []) {
@@ -198,9 +198,10 @@ $('load-file').addEventListener('change', async (event) => {
     const saved = JSON.parse(await event.target.files[0].text());
     if (saved.board) { boardSelect.value = saved.board; boardSelect.dispatchEvent(new Event('change')); }
     const form = $('settings').elements;
-    const risky = SENSITIVE.filter((k) => form[k] && plain(saved.values[k]) && form[k].value !== saved.values[k]);
-    // Quoted and cut short, so a value cannot pose as part of the question.
-    const list = risky.map((k) => `${k} = ${SECRETS.includes(k) ? '(hidden)' : JSON.stringify(saved.values[k].slice(0, 60))}`).join('\n');
+    const risky = Object.keys(saved.values).filter((k) => !harmless(k) && !BOARD_KEYS.includes(k) && form[k]?.name === k
+      && plain(saved.values[k]) && form[k].value !== saved.values[k]);
+    // In full and quoted, so nothing is hidden and a value cannot pose as part of the question.
+    const list = risky.map((k) => `${k} = ${SECRETS.includes(k) ? '(hidden)' : JSON.stringify(saved.values[k])}`).join('\n');
     const accept = !risky.length || confirm(`Only continue for a file you made yourself. It changes where your sensor connects, or who can update or watch it:\n\n${list}`);
     say(`Loaded ${fill(saved.values, accept ? [] : risky)} setting(s). Check them, then save.`);
   } catch (e) {

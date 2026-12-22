@@ -18,9 +18,11 @@ export const BOARD_KEYS = ['beetle_c6', 'tbeam_t3s3'];
 export const PER_SENSOR = ['location', 'node_info', 'latitude', 'longitude', 'altitude', 'dev_eui', 'app_eui', 'app_key'];
 export const SECRETS = ['wifi_password', 'mqtt_password', 'telnet_pass', 'push_password', 'app_eui', 'dev_eui', 'app_key'];
 
-// A settings file from someone else could use these to redirect or take control of a sensor, or to collect
-// its stored passwords, so loading them asks first.
-export const SENSITIVE = ['wifi_ssid', 'wifi_password', 'mqtt_server', 'mqtt_port', 'mqtt_tls', 'mqtt_user', 'mqtt_password', 'gps_privacy', 'update_mode', 'update_own', 'update_url', 'update_key', 'push_password', 'telnet_on', 'telnet_pass', 'telnet_ip', 'syslog_on', 'syslog_host', 'syslog_port'];
+// Loading a settings file asks before changing anything not listed here (or not a sensor switch, no_*):
+// the rest could redirect or take control of a sensor, or collect its passwords. New settings ask by default.
+export const HARMLESS = ['country', 'subdivision', 'name_prefix', 'location', 'deployment', 'node_info', 'node_info_url',
+  'latitude', 'longitude', 'altitude', 'gps_time', 'gmt_offset', 'dst_offset', 'battery', 'battery_pin', 'above_3000m', 'sht4x_model'];
+export const harmless = (key) => key.startsWith('no_') || HARMLESS.includes(key);
 
 const yesNo = { 1: 'Yes', 0: 'No' };
 const use = { 0: 'Yes', 1: 'No' };   // the no_* settings are "off" switches
