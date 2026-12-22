@@ -29,10 +29,9 @@
   <h2>3. Settings</h2>
   <p>Close the installer window first, then connect. A board that is starting can take a minute to answer.</p>
   <button id="connect" type="button">Connect to the board</button>
-  <p id="status" role="status"></p>
   <form id="settings" hidden>
     <div id="fields"></div>
-    <button type="submit">Save and restart the board</button>
+    <button type="submit" id="save">Save and restart the board</button>
     <fieldset>
       <legend>Your copy of these settings</legend>
       <p>This browser remembers what you type and fills it in for your next board.</p>
@@ -41,6 +40,12 @@
       <label>Load from a file <input type="file" id="load-file" accept=".json,application/json"></label>
     </fieldset>
   </form>
+  <details id="log-box" hidden>
+    <summary>Messages from the board</summary>
+    <pre id="log"></pre>
+  </details>
+  <p id="status" role="status"></p>
+
   <dialog id="confirm">
     <form method="dialog">
       <p>Only continue for a file you made yourself. It changes where your sensor connects, or who can update or watch it:</p>

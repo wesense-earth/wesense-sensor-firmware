@@ -11,6 +11,7 @@ const say = (text) => { $('status').textContent = text; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CACHE = 'wesense.settings';
 let writer, lines = [], original = {}, regions;
+let need = '';   // the setting a starting board last said it lacks
 
 // ---- Board list ----
 const boardSelect = $('board');
@@ -135,15 +136,23 @@ async function readLines(port) {
     if (done) return;
     const parts = (pending + value).split(/\r?\n/);
     pending = parts.pop();
-    lines.push(...parts.filter((l) => l.startsWith('cfg ')));
+    for (const line of parts) {
+      if (line.startsWith('cfg need ')) need = line.split(' ')[2];
+      if (line.startsWith('cfg ')) lines.push(line);
+    }
+    // Everything the board prints, so there is always something to see.
+    const log = $('log');
+    log.textContent = (log.textContent + parts.map((l) => `${l}\n`).join('')).slice(-8000);
+    log.scrollTop = log.scrollHeight;
   }
 }
 
 // Sends one command; resolves with the reply lines once "cfg ok" arrives.
-async function command(text, tries = 1, wait = 30000) {   // a busy board can take a while
+async function command(text, tries = 1, wait = 30000, waiting = () => {}) {   // a busy board can take a while
   // One line is one command, so a value must not be able to start another.
   if (/[\x00-\x1f\x7f]/.test(text)) throw new Error('a value contains a line break or other control character');
   for (let attempt = 0; attempt < tries; attempt++) {
+    waiting(Math.round(attempt * wait / 1000));
     lines = [];
     await writer.write(new TextEncoder().encode(`wesense ${text}\n`));
     for (const end = Date.now() + wait; Date.now() < end; await sleep(50)) {
@@ -163,8 +172,8 @@ $('connect').addEventListener('click', async () => {
     await port.open({ baudRate: 115200 });
     writer = port.writable.getWriter();
     readLines(port).catch(() => say('Disconnected. Reload the page to connect again.'));
-    say('Waiting for the board...');
-    const reply = await command('get', 30, 3000);
+    $('log-box').hidden = false;
+    const reply = await command('get', 60, 3000, (s) => say(`Waiting for the board to answer (${s} s). A starting board can take a minute or two.`));
     await sleep(500);
     const values = {};
     let info = '';
@@ -222,21 +231,30 @@ $('settings').addEventListener('submit', async (event) => {
   event.preventDefault();
   remember();
   let saved = 0;
+  $('save').disabled = true;
   try {
-    for (const input of $('fields').querySelectorAll('input, select')) {
+    const changed = [...$('fields').querySelectorAll('input, select')].filter((input) => {
       // An empty password or key means "keep what is on the board".
       const keepIfEmpty = SECRETS.includes(input.name) || input.name === 'update_key';
-      if (keepIfEmpty ? !input.value : input.value === original[input.name]) continue;
-      say(`Saving ${input.name}...`);
+      return keepIfEmpty ? input.value : input.value !== original[input.name];
+    });
+    for (const input of changed) {
+      say(`Saving ${saved + 1} of ${changed.length}: ${input.name}...`);
       await command(`set ${input.name}=${input.value}`);
       original[input.name] = input.value;
       saved++;
     }
     await command('reboot');
-    say(`Saved ${saved} setting(s). The board is restarting.`);
+    need = '';
+    $('log-box').open = true;
+    say(`Saved ${saved} setting(s). Restarting the board...`);
+    await sleep(3000);   // so the answer comes from the restarted board
+    await command('get', 60, 3000, (s) => say(`Saved ${saved} setting(s). Waiting for the board to start (${s} s)...`));
+    say(need ? `Saved, but the board still needs ${need}. Fill it in and save again.` : `Done: ${saved} setting(s) saved, and the board has restarted and is running.`);
   } catch (e) {
-    say(`Not saved: ${e.message}`);
+    say(`Stopped after saving ${saved} setting(s): ${e.message}`);
   }
+  $('save').disabled = false;
 });
 
 const before = JSON.parse(localStorage.getItem(CACHE) ?? '{}');
