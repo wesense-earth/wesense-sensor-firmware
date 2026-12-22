@@ -1,7 +1,9 @@
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
 main { max-width: 36rem; margin: 2rem auto; padding: 0 1rem; }
 label { display: block; margin: .75rem 0; }
-input, select { display: block; width: 100%; box-sizing: border-box; padding: .4rem; font: inherit; }
+input:not([type=checkbox]), select { display: block; width: 100%; box-sizing: border-box; padding: .4rem; font: inherit; }
 button { padding: .5rem 1rem; font: inherit; cursor: pointer; }
 fieldset, details { margin: 1rem 0; }
 #status { font-weight: 600; }
+small { display: block; opacity: .75; }
+summary { cursor: pointer; font-weight: 600; }

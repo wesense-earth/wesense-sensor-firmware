@@ -1,26 +1,127 @@
-// Reads and writes a board's settings over USB serial (protocol: src/settings.h).
-const GROUPS = {
-  'This sensor': { country: 'Country code (nz, au, gb)', subdivision: 'Region code (auk, vic)', location: 'Name of this sensor, e.g. office', name_prefix: 'Name shared by your sensors (optional)', deployment: 'Where it is', beetle_c6: 'Board is a DFRobot Beetle ESP32-C6' },
-  'Network': { wifi_ssid: 'WiFi network', wifi_password: 'WiFi password', mqtt_server: 'MQTT server', mqtt_port: 'MQTT port', mqtt_user: 'MQTT user', mqtt_password: 'MQTT password', mqtt_tls: 'Encrypted (TLS)' },
-  'Position': { latitude: 'Latitude', longitude: 'Longitude', altitude: 'Altitude in metres', gps_privacy: 'Published accuracy' },
-  'Firmware updates': { update_mode: 'Updates' },
-  'LoRaWAN': { lorawan_off: 'LoRaWAN', lora_region: 'Region', app_eui: 'AppEUI', dev_eui: 'DevEUI', app_key: 'AppKey' },
-};
-const CHOICES = {
-  deployment: { 1: 'Indoor', 2: 'Outdoor', 3: 'Mixed (e.g. covered deck)' },
-  mqtt_tls: { 1: 'Yes', 0: 'No' },
-  beetle_c6: { 0: 'No', 1: 'Yes' },
-  gps_privacy: { 2: 'About 100 m', 1: 'About 1 km', 0: 'Exact' },
-  update_mode: { 0: 'Off', 1: 'When I send the MQTT command', 2: 'Automatic, checked daily' },
-  lorawan_off: { 1: 'Off', 0: 'On' },
-  lora_region: { '': 'Not set', AU915: 'AU915', US915: 'US915', EU868: 'EU868', AS923: 'AS923', IN865: 'IN865', KR920: 'KR920', CN470: 'CN470' },
-};
-const SECRET = ['wifi_password', 'mqtt_password', 'telnet_pass', 'push_password', 'app_eui', 'dev_eui', 'app_key', 'update_key'];
+// The settings page: reads and writes a board's settings over USB serial (protocol: src/settings.h).
+import { BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, GROUPS } from './fields.js';
 
 const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
 const say = (text) => { $('status').textContent = text; };
-let writer, lines = [], original = {};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const CACHE = 'wesense.settings';
+let writer, lines = [], original = {}, regions;
 
+// ---- Board list ----
+const boardSelect = $('board');
+boardSelect.add(new Option('Choose your board...', ''));
+for (const b of BOARDS) boardSelect.add(new Option(b.name, b.id));
+boardSelect.addEventListener('change', () => {
+  const board = BOARDS.find((b) => b.id === boardSelect.value);
+  $('install').hidden = !board;
+  if (!board) return;
+  $('install').manifest = `manifest-${board.env}.json`;
+  applyBoard();
+  remember();
+});
+
+function applyBoard() {
+  const board = BOARDS.find((b) => b.id === boardSelect.value);
+  for (const [key, value] of Object.entries(board?.set ?? {})) {
+    const input = $('settings').elements[key];
+    if (input) input.value = value;
+  }
+}
+
+// ---- Remembered values: this browser, and files ----
+function collect() {
+  const values = {};
+  const passwords = $('keep').checked;
+  for (const input of $('fields').querySelectorAll('input, select')) {
+    if (input.value !== '' && (passwords || !SECRETS.includes(input.name))) values[input.name] = input.value;
+  }
+  return { board: boardSelect.value, passwords, values };
+}
+
+// Added to what is already remembered: a board never tells us its passwords, so empty fields must not wipe them.
+function remember() {
+  const now = collect();
+  const values = { ...JSON.parse(localStorage.getItem(CACHE) ?? '{}').values, ...now.values };
+  if (!now.passwords) for (const key of SECRETS) delete values[key];
+  localStorage.setItem(CACHE, JSON.stringify({ ...now, values }));
+}
+
+// Puts saved values into the form. Returns how many changed.
+function fill(values, skip = []) {
+  let changed = 0;
+  const form = $('settings').elements;
+  if (values.country) { form.country.value = values.country; listRegions(); }
+  for (const [key, value] of Object.entries(values)) {
+    const input = form[key];
+    if (!input || skip.includes(key) || input.value === value) continue;
+    input.value = value;
+    changed++;
+  }
+  return changed;
+}
+
+// ---- Form ----
+function listRegions() {
+  const form = $('settings').elements;
+  const list = regions[form.country.value]?.regions ?? {};
+  const have = form.subdivision.value;
+  form.subdivision.replaceChildren(new Option('Choose...', ''),
+    ...Object.entries(list).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => new Option(`${name} (${code})`, code)));
+  if (list[have]) form.subdivision.value = have;
+}
+
+function control(key, choices, value) {
+  if (key === 'country' || key === 'subdivision') {
+    const select = el('select', { name: key });
+    if (key === 'country') {
+      select.add(new Option('Choose...', ''));
+      for (const [code, c] of Object.entries(regions).sort((a, b) => a[1].name.localeCompare(b[1].name))) select.add(new Option(`${c.name} (${code})`, code));
+      select.addEventListener('change', listRegions);
+    } else if (value) {
+      select.add(new Option(value, value));
+    }
+    select.value = value;
+    return select;
+  }
+  if (choices) {
+    const select = el('select', { name: key });
+    for (const [v, name] of Object.entries(choices)) select.add(new Option(name, v));
+    select.value = value;
+    return select;
+  }
+  if (SECRETS.includes(key)) {
+    return el('input', { name: key, type: 'password', autocomplete: 'off', placeholder: value === '*' ? 'set (leave empty to keep)' : 'not set' });
+  }
+  // The board shows a stored key as *, which is not a value to send back.
+  return el('input', { name: key, value: value === '*' ? '' : value });
+}
+
+function show(values) {
+  original = values;
+  const sections = [];
+  for (const group of GROUPS) {
+    const rows = group.fields.filter(([key]) => key in values).map(([key, label, help, choices]) =>
+      el('label', {}, label, control(key, choices, values[key]), el('small', {}, help)));
+    const head = group.advanced
+      ? el('details', {}, el('summary', {}, group.title))
+      : el('fieldset', {}, el('legend', {}, group.title));
+    if (group.intro) head.append(el('p', {}, group.intro));
+    head.append(...rows);
+    sections.push(head);
+  }
+  const hidden = BOARD_KEYS.filter((key) => key in values).map((key) => el('input', { type: 'hidden', name: key, value: values[key] }));
+  $('fields').replaceChildren(...sections, ...hidden);
+  $('settings').hidden = false;
+  listRegions();
+  applyBoard();
+}
+
+// ---- Serial ----
 async function readLines(port) {
   const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
   let pending = '';
@@ -33,10 +134,8 @@ async function readLines(port) {
   }
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 // Sends one command; resolves with the reply lines once "cfg ok" arrives.
-async function command(text, tries = 1, wait = 30000) {
+async function command(text, tries = 1, wait = 30000) {   // a busy board can take a while
   for (let attempt = 0; attempt < tries; attempt++) {
     lines = [];
     await writer.write(new TextEncoder().encode(`wesense ${text}\n`));
@@ -49,50 +148,10 @@ async function command(text, tries = 1, wait = 30000) {
   throw new Error('the board did not answer');
 }
 
-function field(key, label, value) {
-  const wrap = document.createElement('label');
-  wrap.textContent = label;
-  let input;
-  if (CHOICES[key]) {
-    input = document.createElement('select');
-    for (const [v, name] of Object.entries(CHOICES[key])) input.add(new Option(name, v));
-    input.value = value;
-  } else {
-    input = document.createElement('input');
-    if (SECRET.includes(key)) {
-      input.type = 'password';
-      input.autocomplete = 'off';
-      input.placeholder = value === '*' ? 'set (leave empty to keep)' : 'not set';
-    } else {
-      input.value = value;
-    }
-  }
-  input.name = key;
-  wrap.append(input);
-  return wrap;
-}
-
-function show(values) {
-  original = values;
-  const rest = new Set(Object.keys(values));
-  const sections = Object.entries(GROUPS).map(([title, keys]) => {
-    const set = document.createElement('fieldset');
-    set.append(Object.assign(document.createElement('legend'), { textContent: title }));
-    for (const [key, label] of Object.entries(keys)) {
-      if (rest.delete(key)) set.append(field(key, label, values[key]));
-    }
-    return set;
-  });
-  const more = document.createElement('details');
-  more.append(Object.assign(document.createElement('summary'), { textContent: 'All other settings' }));
-  for (const key of rest) more.append(field(key, key, values[key]));
-  $('fields').replaceChildren(...sections, more);
-  $('settings').hidden = false;
-}
-
 $('connect').addEventListener('click', async () => {
   try {
     if (!navigator.serial) throw new Error('this browser cannot talk to USB devices; use Chrome or Edge');
+    regions ??= await (await fetch('regions.json')).json();
     const port = await navigator.serial.requestPort();
     await port.open({ baudRate: 115200 });
     writer = port.writable.getWriter();
@@ -107,23 +166,49 @@ $('connect').addEventListener('click', async () => {
       else if (line.includes('=')) values[line.slice(4, line.indexOf('='))] = line.slice(line.indexOf('=') + 1);
     }
     show(values);
-    say(`Connected: ${info}`);
     $('connect').hidden = true;
+    const saved = JSON.parse(localStorage.getItem(CACHE) ?? '{}').values;
+    // A new board gets everything remembered; one already set up only what it is missing.
+    const skip = values.country ? [...PER_SENSOR, ...Object.keys(values).filter((k) => values[k] !== '')] : PER_SENSOR;
+    const filled = saved ? fill(saved, skip) : 0;
+    say(`Connected: ${info}` + (filled ? `. ${filled} field(s) filled in from last time: check them, then save.` : ''));
   } catch (e) {
     say(`Could not connect: ${e.message}`);
   }
 });
 
+$('settings').addEventListener('input', remember);
+$('keep').addEventListener('change', remember);
+
+$('save-file').addEventListener('click', () => {
+  const link = el('a', { download: 'wesense-settings.json', href: URL.createObjectURL(new Blob([JSON.stringify(collect(), null, 2)], { type: 'application/json' })) });
+  link.click();
+  URL.revokeObjectURL(link.href);
+});
+
+$('load-file').addEventListener('change', async (event) => {
+  try {
+    const saved = JSON.parse(await event.target.files[0].text());
+    if (saved.board) { boardSelect.value = saved.board; boardSelect.dispatchEvent(new Event('change')); }
+    say(`Loaded ${fill(saved.values)} setting(s). Check them, then save.`);
+  } catch (e) {
+    say(`Could not load that file: ${e.message}`);
+  }
+  event.target.value = '';
+});
+
 $('settings').addEventListener('submit', async (event) => {
   event.preventDefault();
+  remember();
   let saved = 0;
   try {
     for (const input of $('fields').querySelectorAll('input, select')) {
-      const secret = SECRET.includes(input.name);
-      if (secret ? !input.value : input.value === original[input.name]) continue;
+      // An empty password or key means "keep what is on the board".
+      const keepIfEmpty = SECRETS.includes(input.name) || input.name === 'update_key';
+      if (keepIfEmpty ? !input.value : input.value === original[input.name]) continue;
       say(`Saving ${input.name}...`);
       await command(`set ${input.name}=${input.value}`);
-      original[input.name] = secret ? '*' : input.value;
+      original[input.name] = input.value;
       saved++;
     }
     await command('reboot');
@@ -132,3 +217,7 @@ $('settings').addEventListener('submit', async (event) => {
     say(`Not saved: ${e.message}`);
   }
 });
+
+const before = JSON.parse(localStorage.getItem(CACHE) ?? '{}');
+$('keep').checked = before.passwords ?? false;
+if (before.board) { boardSelect.value = before.board; boardSelect.dispatchEvent(new Event('change')); }

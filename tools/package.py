@@ -41,10 +41,12 @@ def site(files, out):
     for parts in flash.values():
         for part in parts:
             shutil.copy(files / part["path"], out / part["path"])
-    manifest = {"name": "WeSense sensor", "version": (files / "version.txt").read_text().strip(),
-                "new_install_prompt_erase": True,   # so settings survive unless the owner ticks erase
-                "builds": [{"chipFamily": BOARDS[b], "parts": p} for b, p in flash.items()]}
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    version = (files / "version.txt").read_text().strip()
+    for board, parts in flash.items():   # one each, so the installer refuses any other chip
+        manifest = {"name": "WeSense sensor", "version": version,
+                    "new_install_prompt_erase": True,   # so settings survive unless the owner ticks erase
+                    "builds": [{"chipFamily": BOARDS[board], "parts": parts}]}
+        (out / f"manifest-{board}.json").write_text(json.dumps(manifest, indent=2) + "\n")
     tools = out / "esp-web-tools"
     shutil.copytree(out.parent / "node_modules" / "esp-web-tools" / "dist" / "web", tools, dirs_exist_ok=True)
 
