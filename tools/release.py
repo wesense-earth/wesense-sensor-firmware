@@ -73,6 +73,15 @@ def sign_folder(key, folder, build):
     return made
 
 
+def sign_hashes(key, folder):
+    """SHA256SUMS of everything the web flasher serves, and its signature (package.py checks both)."""
+    files = [folder / "flash.json", folder / "version.txt", *sorted(folder.glob("wesense-*.bin"))]
+    sums = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files).encode()
+    (folder / "SHA256SUMS").write_bytes(sums)
+    (folder / "SHA256SUMS.sig").write_bytes(sign(key, sums))
+    return [folder / "SHA256SUMS", folder / "SHA256SUMS.sig"]
+
+
 def publish(args):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -83,6 +92,7 @@ def publish(args):
         if build != commit:
             die(f"the draft was built from another commit than your local tag {args.tag}")
         made = sign_folder(args.key, folder, build)
+        made += sign_hashes(args.key, folder)
         subprocess.run(["gh", "release", "upload", args.tag, "--clobber", *map(str, made)], cwd=REPO, check=True)
         subprocess.run(["gh", "release", "edit", args.tag, "--draft=false", "--latest"], cwd=REPO, check=True)
     # wesense.earth/flasher is built from the latest release

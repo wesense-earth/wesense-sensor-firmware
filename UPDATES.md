@@ -12,7 +12,7 @@ git tag v1.2.0 && git push origin v1.2.0
 tools/release.py publish v1.2.0
 ```
 
-The workflow builds every board into a draft release. `publish` downloads the builds, signs them with the release key in `~/.wesense/ota_private.pem`, adds the signed files and publishes. Publishing also updates the web flasher.
+The workflow builds every board into a draft release. `publish` downloads the builds, signs them with the release key in `~/.wesense/ota_private.pem`, adds the signed files and publishes. It also signs `SHA256SUMS`; the web flasher is only built from files that match it. Publishing also updates the web flasher.
 
 Boards trust the public half of that key (`src/update_key.h`). The private key is kept off GitHub: back it up, because boards cannot be moved to a new key over the air without it.
 

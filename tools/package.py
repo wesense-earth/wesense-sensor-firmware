@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """package.py release <dir>: collect the files of every built board.
 package.py site <release dir> <site dir>: the web flasher, serving those same files."""
-import json, shutil, subprocess, sys
+import hashlib, json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -35,7 +35,36 @@ def release(out):
     (out / "version.txt").write_text(run("git", "describe", "--tags", "--always"))
 
 
+def official_key():
+    values = re.search(r"\{([\d,]+)\}", (REPO / "src" / "update_key.h").read_text()).group(1)
+    return bytes(int(v) for v in values.split(","))
+
+
+def verify(files, key_der):
+    """Stops unless SHA256SUMS carries the release signature and every file the site serves matches it."""
+    with tempfile.NamedTemporaryFile() as key:
+        key.write(key_der)
+        key.flush()
+        ok = subprocess.run(["openssl", "dgst", "-sha256", "-keyform", "DER", "-verify", key.name, "-signature",
+                             str(files / "SHA256SUMS.sig"), str(files / "SHA256SUMS")], capture_output=True)
+    if ok.returncode:
+        sys.exit("package: SHA256SUMS is not signed with the release key")
+    sums = {name: digest for digest, name in
+            (line.split("  ") for line in (files / "SHA256SUMS").read_text().splitlines())}
+
+    def check(name):
+        if name not in sums or hashlib.sha256((files / name).read_bytes()).hexdigest() != sums[name]:
+            sys.exit(f"package: {name} does not match the signed release")
+
+    check("flash.json")
+    check("version.txt")
+    for parts in json.loads((files / "flash.json").read_text()).values():
+        for part in parts:
+            check(part["path"])   # only names listed in SHA256SUMS pass, so no paths elsewhere
+
+
 def site(files, out):
+    verify(files, official_key())
     shutil.copytree(REPO / "web", out, dirs_exist_ok=True)
     flash = json.loads((files / "flash.json").read_text())
     for parts in flash.values():
