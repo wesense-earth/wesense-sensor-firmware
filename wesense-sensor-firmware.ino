@@ -52,8 +52,8 @@ const char* mqtt_password = MQTT_PASSWORD;
 // These are "master off switches" - the sensor code won't exist in the firmware.
 const bool DISABLE_TMP117 = false;                // Temperature only (highest precision ±0.1°C)
 const bool DISABLE_SHT4X = false;                 // Temperature/Humidity (high precision)
-const char* SHT4X_VARIANT = "SHT45";              // Which SHT4x variant: "SHT40", "SHT41", or "SHT45"
-                                                  // Important: SHT40 has known drift issues - set correctly for data quality tracking
+                                                  // SHT4x model (SHT40 has known drift issues): detected from the serial number.
+                                                  // Only to force it, add #define SHT4X_VARIANT_OVERRIDE "SHT45" to credentials.h.
 const bool DISABLE_AHT20 = false;                 // Temperature/Humidity (backup)
 const bool DISABLE_SCD4X = false;                 // CO2 sensor (SCD40/SCD41)
 const bool DISABLE_SCD30 = false;                 // CO2 sensor (SCD30, older model)
@@ -137,6 +137,7 @@ const float FIXED_ALTITUDE = FIXED_ALT;           // Altitude in meters above se
 //   GPS_PRIVACY_OFF        - disabled, publishes the accurate position
 #include "location_privacy.h"
 #include "battery_adc.h"
+#include "sht4x_variant.h"
 const GpsPrivacyMode GPS_PRIVACY_MODE = GPS_PRIVACY_OBFUSCATED;
 
 // === TIME - NTP Configuration ===
@@ -8401,35 +8402,34 @@ void setup() {
         uint16_t upperWord = (sht4xSerial >> 16) & 0xFFFF;
 
         // Attempt auto-detection based on empirical serial number patterns
-        String autoDetected = "SHT4x";  // Unknown/fallback
-        if (upperWord == 0x151D) {
-          autoDetected = "SHT41";
-        } else if (upperWord >= 0x0D00 && upperWord <= 0x0FFF) {
-          autoDetected = "SHT40";
-        } else if (upperWord >= 0x1800 && upperWord <= 0x1FFF) {
-          autoDetected = "SHT45";  // Speculative - no test data yet
-        }
-
-        // Use configured variant, but warn if it disagrees with auto-detection
-        sht4xDetectedVariant = String(SHT4X_VARIANT);
-
+        const char* detected = sht4xVariantFromSerial(upperWord);
         if (ENABLE_DEBUG_OUTPUT) {
           Serial.printf("  Serial: %lu (0x%08lX), upper=0x%04X\n", sht4xSerial, sht4xSerial, upperWord);
-          Serial.printf("  Auto-detected: %s, Configured: %s\n", autoDetected.c_str(), SHT4X_VARIANT);
         }
-
-        if (autoDetected != "SHT4x" && autoDetected != String(SHT4X_VARIANT)) {
-          Serial.printf("  WARNING: Auto-detected %s but configured as %s - using configured value\n",
-                        autoDetected.c_str(), SHT4X_VARIANT);
-          Serial.println("  If this is wrong, update SHT4X_VARIANT in config. SHT40 has known drift issues.");
-        } else if (autoDetected == "SHT4x") {
-          Serial.printf("  Note: Could not auto-detect variant (unknown serial pattern), using configured: %s\n", SHT4X_VARIANT);
+#ifdef SHT4X_VARIANT_OVERRIDE
+        sht4xDetectedVariant = SHT4X_VARIANT_OVERRIDE;
+        Serial.printf("  Variant forced to %s by SHT4X_VARIANT_OVERRIDE\n", SHT4X_VARIANT_OVERRIDE);
+        if (detected && strcmp(detected, SHT4X_VARIANT_OVERRIDE) != 0) {
+          Serial.printf("  WARNING: the serial number says %s\n", detected);
+        }
+#else
+        if (detected) {
+          sht4xDetectedVariant = detected;
+          Serial.printf("  Variant detected from serial number: %s\n", detected);
         } else {
-          Serial.printf("  Variant confirmed: %s\n", sht4xDetectedVariant.c_str());
+          sht4xDetectedVariant = "SHT4x";
+          Serial.printf("  Variant unknown: serial prefix 0x%04X is not in sht4x_variant.h. Reporting it as SHT4x; "
+                        "add the serial to SHT4X_SERIALS.md and sht4x_variant.h, or set SHT4X_VARIANT_OVERRIDE in credentials.h.\n", upperWord);
         }
+#endif
       } else {
-        Serial.printf("  Could not read serial number (error: %d), using configured variant: %s\n", serialError, SHT4X_VARIANT);
-        sht4xDetectedVariant = String(SHT4X_VARIANT);
+#ifdef SHT4X_VARIANT_OVERRIDE
+        sht4xDetectedVariant = SHT4X_VARIANT_OVERRIDE;
+        Serial.printf("  Could not read serial number (error: %d); variant forced to %s by SHT4X_VARIANT_OVERRIDE\n", serialError, SHT4X_VARIANT_OVERRIDE);
+#else
+        sht4xDetectedVariant = "SHT4x";
+        Serial.printf("  Could not read serial number (error: %d), so the variant is unknown. Reporting it as SHT4x.\n", serialError);
+#endif
       }
 
       // Initialize calibration method tracking

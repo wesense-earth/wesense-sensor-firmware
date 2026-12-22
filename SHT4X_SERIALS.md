@@ -2,17 +2,17 @@
 
 Sensirion does not document any variant code in the SHT4x serial number. The firmware's auto-detect (`wesense-sensor-firmware.ino`, "Initializing SHT4x") compares the upper 16 bits of the serial against ranges taken from the owner's own sensors. This file collects serials from parts of **known** model, so we can see whether a real pattern exists.
 
-The model actually used is `SHT4X_VARIANT` in the config block at the top of the sketch. Auto-detect only prints a note or a warning; it never changes the value. Set `SHT4X_VARIANT` by hand whenever the serial is not recognised.
+The firmware reports the model it detects from the serial (`sht4x_variant.h`). A serial it does not know is reported as plain `SHT4x`, and the boot log says so. To force a model, add `#define SHT4X_VARIANT_OVERRIDE "SHT45"` to `credentials.h`; it applies only when set.
 
 ## Ranges currently in the firmware
 
 | Upper word | Model | Basis |
 |---|---|---|
 | `0x151D` | SHT41 | the owner's own SHT41 parts |
+| `0x14C6` | SHT45 | one part, recorded below (2026-12-21) |
 | `0x0D00` to `0x0FFF` | SHT40 | the owner's own SHT40 parts |
-| `0x1800` to `0x1FFF` | SHT45 | no data. The code comment says "Speculative - no test data yet", and the SHT45 recorded below (`0x14C6`) is outside it. |
 
-The SHT45 range is the only entry without data behind it. `0x14C6` sits just below the SHT41's `0x151D`, so the upper word may follow manufacturing batch rather than model. More samples will show that.
+`0x14C6` sits just below the SHT41's `0x151D`, so the upper word may follow manufacturing batch rather than model. More samples will show that. There is no range for an unseen SHT45 serial: the firmware reports it as `SHT4x`.
 
 ## Recorded serials
 
@@ -20,7 +20,8 @@ Read from the serial log at 115200 baud. The firmware prints it as `Serial: <dec
 
 | Date | Model | Serial (decimal) | Serial (hex) | Upper word | Where fitted | Notes |
 |---|---|---|---|---|---|---|
-| 2026-12-21 | SHT45 (AD1F) | 348522201 | `0x14C606D9` | `0x14C6` | Node `Getalife-Office2`, ESP32-C6, on the sensor board via the Qwiic cable, I2C 0x44 | Only the SHT45 and the on-board MS5611 (0x77) were connected, so this serial is the SHT45's. The MS5611 has no serial number. Firmware was still the old default (`SHT4X_VARIANT = "SHT41"`) when read. |
+| 2026-12-21 | SHT45 (AD1F) | 348522201 | `0x14C606D9` | `0x14C6` | Node `Getalife-Office2`, ESP32-C6, on the sensor board via the Qwiic cable, I2C 0x44 | Only the SHT45 and the on-board MS5611 (0x77) were connected, so this serial is the SHT45's. The MS5611 has no serial number. |
+| 2026-12-22 | SHT41 | 354235142 | `0x151D3306` | `0x151D` | Node `Getalife-Office`, LilyGo T3 S3, I2C 0x44 on the second bus (GPIO 45/46) | Model as stated by the owner. Matches the existing `0x151D` SHT41 range. |
 
 ## How to add one
 
@@ -28,4 +29,4 @@ Read from the serial log at 115200 baud. The firmware prints it as `Serial: <dec
 2. Turn on `ENABLE_DEBUG_OUTPUT`, reset the board, and copy the `Serial:` line from the start-up log.
 3. Add a row above, with the model written on the part or its packaging.
 
-Once there are several parts per model, check whether the upper words separate into ranges. If they overlap, auto-detect can't be made reliable, and `SHT4X_VARIANT` stays the source of truth.
+Once there are several parts per model, check whether the upper words separate into ranges. If they overlap, auto-detect can't be made reliable, and `SHT4X_VARIANT_OVERRIDE` stays the way to set the model.

@@ -39,6 +39,11 @@ jobs:
       - name: Telnet password build guard
         run: ./tests/telnet_password_check.sh
 
+      - name: Battery and SHT4x variant logic
+        run: |
+          ./tests/battery_adc.sh
+          ./tests/sht4x_variant.sh
+
       - name: Generated C code matches the .proto
         run: |
           # nanopb needs a protoc; use the system one so it does not constrain the protobuf version.
