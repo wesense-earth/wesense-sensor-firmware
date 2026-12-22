@@ -48,7 +48,7 @@ def site(files, out):
                     "builds": [{"chipFamily": BOARDS[board], "parts": parts}]}
         (out / f"manifest-{board}.json").write_text(json.dumps(manifest, indent=2) + "\n")
     tools = out / "esp-web-tools"
-    shutil.copytree(out.parent / "node_modules" / "esp-web-tools" / "dist" / "web", tools, dirs_exist_ok=True)
+    shutil.copytree(REPO / "node_modules" / "esp-web-tools" / "dist" / "web", tools, dirs_exist_ok=True)
 
 
 if __name__ == "__main__":
