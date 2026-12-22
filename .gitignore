@@ -21,6 +21,9 @@ CONTEXT.md
 # Credentials
 credentials.h
 credentials.h.old
+devices/
+ota_public_key.h
+*.pem
 
 # Python
 venv/

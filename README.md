@@ -83,6 +83,10 @@ Pick a supported board, wire up whatever sensors you have, flash the firmware, a
 - 🧰 **[Board Configurations](https://docs.wesense.earth/hardware/board-configurations)** — per-board pin maps
 - 🏠 **[Home Assistant Integration](https://docs.wesense.earth/getting-started/home-assistant)** — auto-discovery setup
 
+## Updating without a USB cable
+
+Signed updates over the local network or from your own web server, with automatic rollback: see [OTA.md](OTA.md).
+
 ## Contributing
 
 Contributions welcome — new sensors, new boards, bug fixes, docs. See the **[Contributing Code guide](https://docs.wesense.earth/developers/contributing-code)**.

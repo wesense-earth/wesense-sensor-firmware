@@ -292,6 +292,11 @@ const uint8_t INA219_I2C_ADDRESS = 0x40; // Default INA219 address (0x40-0x4F de
 // Off unless credentials.h says BATTERY_MONITORING 1: a board with no battery still reads a voltage
 // here (the USB charger's output), and that must not be reported as a battery.
 // When on: the board's PMU, or else its battery sense pin (board_config.h).
+// Over-the-air updates, off unless credentials.h says OTA_ENABLED 1. See OTA.md.
+#ifndef OTA_ENABLED
+#define OTA_ENABLED 0
+#endif
+
 #ifndef BATTERY_MONITORING
 #define BATTERY_MONITORING 0
 #endif
@@ -456,6 +461,7 @@ void handleLEDCommand(const String& action, const String& payload);
 void handleConfigCommand(const String& action, const String& payload);
 void handleDisplayCommand(const String& action, const String& payload);
 void handleSystemRestart(const String& payload);
+void otaRequest(const String& payload);
 void handleSystemStatus(const String& payload);
 void handleFactoryReset(const String& payload);
 void handleTestingMode(bool enable, const String& payload);
@@ -5164,6 +5170,8 @@ void processSystemCommand(const String& commandPath, const String& payload) {
     handleSystemRestart(payload);
   } else if (commandPath == "status") {
     handleSystemStatus(payload);
+  } else if (commandPath == "update") {
+    otaRequest(payload);
   } else if (commandPath == "factory_reset") {
     handleFactoryReset(payload);
   } else if (commandPath == "testing_enable") {
@@ -7941,9 +7949,12 @@ static void noteReadResult(int i, bool ok) {
                 r.health.gaveUp ? " too often. Giving up until the next restart." : ". Will try to start it again.");
 }
 
+#include "ota_update.h"
+
 void setup() {
   // Initialize Serial with timeout to prevent hanging on standalone power
   Serial.begin(115200);
+  otaBegin();   // early: a new image that hangs in setup() must still roll back
   
   #ifdef CONFIG_IDF_TARGET_ESP32C3
     // ESP32-C3: Uses native USB-CDC, wait briefly but don't hang
@@ -10562,6 +10573,7 @@ uint32_t readAllSensors() {
 // ======================
 void loop() {
   esp_task_wdt_reset();
+  otaLoop();
 
   // MQTT publish timer (only used when LoRaWAN is disabled)
   // When LoRaWAN is enabled, MQTT publishes happen during LoRaWAN's sensor read cycle

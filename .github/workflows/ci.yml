@@ -44,6 +44,7 @@ jobs:
           ./tests/battery_adc.sh
           ./tests/sht4x_variant.sh
           ./tests/sensor_read.sh
+          ./tests/ota.sh
 
       - name: Generated C code matches the .proto
         run: |
