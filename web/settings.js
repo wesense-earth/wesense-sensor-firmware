@@ -117,7 +117,7 @@ function show(values) {
       ? el('details', {}, el('summary', {}, group.title))
       : el('fieldset', {}, el('legend', {}, group.title));
     if (group.intro) head.append(el('p', {}, group.intro));
-    head.append(...rows);
+    head.append(el('div', { className: 'grid' }, ...rows));
     sections.push(head);
   }
   const hidden = BOARD_KEYS.filter((key) => key in values).map((key) => el('input', { type: 'hidden', name: key, value: values[key] }));
