@@ -22,7 +22,7 @@ The tool runs on macOS with the Arduino IDE installed, plus `openssl`, `scp` and
      (`huge_app` will not do)
    - `// OTA_TOPIC:` the sensor's MQTT topic prefix, `wesense/v2/wifi/{country}/{subdivision}/{device}`, shown in the serial output
      on each "Published v2 protobuf to" line
-3. Flash each sensor **by USB one last time** with that file as `credentials.h`.
+3. Flash each sensor by USB with that file as `credentials.h`.
 
 ## Push
 
