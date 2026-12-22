@@ -9917,8 +9917,13 @@ uint32_t readAllSensors() {
   // TMP117 (priority 0 - highest accuracy temperature sensor ±0.1°C)
   // Temperature only - no humidity
   if (tmp117Available) {
-    float tmp117_temp = tmp117.readTempC();
-    if (!isnan(tmp117_temp) && tmp117_temp > -50.0 && tmp117_temp < 150.0) {
+    float tmp_v[1];
+    bool tmp_ok = readMedian([](float* v) {
+      v[0] = tmp117.readTempC();
+      return !isnan(v[0]) && v[0] > -50.0 && v[0] < 150.0;
+    }, 1, tmp_v);
+    float tmp117_temp = tmp_v[0];
+    if (tmp_ok) {
       Serial.println("TMP117:");
       Serial.printf("  Temp: %.3f °C (±0.1°C precision)\n", tmp117_temp);
       if (!DISABLE_TMP117_TEMPERATURE) {
@@ -9927,7 +9932,7 @@ uint32_t readAllSensors() {
         Serial.println("  (Temperature disabled by config)");
       }
     } else {
-      Serial.println("TMP117: Read failed or out of range");
+      Serial.println("TMP117: read failed, out of range, or the readings disagreed");
     }
   }
 
@@ -10124,9 +10129,16 @@ uint32_t readAllSensors() {
 
     // Force a fresh measurement to avoid stuck/cached values
     // takeForcedMeasurement() triggers a new reading in FORCED mode
-    if (bmp280.takeForcedMeasurement()) {
-      float pressure_Pa = bmp280.readPressure();
-      float bmp_temp = bmp280.readTemperature();
+    float bmp280_v[2];
+    bool bmp280_ok = readMedian([](float* v) {
+      if (!bmp280.takeForcedMeasurement()) return false;
+      v[0] = bmp280.readPressure();
+      v[1] = bmp280.readTemperature();
+      return !isnan(v[0]) && !isnan(v[1]);
+    }, 2, bmp280_v);
+    if (bmp280_ok) {
+      float pressure_Pa = bmp280_v[0];
+      float bmp_temp = bmp280_v[1];
 
       // Switch back to primary bus
       if (sensorLocations.bmp280.bus == 1 && HAS_DUAL_I2C()) {
@@ -10155,7 +10167,7 @@ uint32_t readAllSensors() {
         Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
         delay(50);
       }
-      Serial.println("BMP280: Forced measurement failed");
+      Serial.println("BMP280: read failed or the readings disagreed");
     }
   }
 
