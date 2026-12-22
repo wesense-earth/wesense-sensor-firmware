@@ -85,6 +85,8 @@ def publish(args):
         made = sign_folder(args.key, folder, build)
         subprocess.run(["gh", "release", "upload", args.tag, "--clobber", *map(str, made)], cwd=REPO, check=True)
         subprocess.run(["gh", "release", "edit", args.tag, "--draft=false", "--latest"], cwd=REPO, check=True)
+    # wesense.earth/flasher is built from the latest release
+    subprocess.run(["gh", "workflow", "run", "deploy-hostinger.yml", "-R", "wesense-earth/wesense-website"], check=True)
     print(f"Published {args.tag}")
 
 
