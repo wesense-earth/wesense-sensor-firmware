@@ -138,6 +138,8 @@ const float FIXED_ALTITUDE = FIXED_ALT;           // Altitude in meters above se
 #include "location_privacy.h"
 #include "battery_adc.h"
 #include "sht4x_variant.h"
+#include "median_read.h"
+#include "sensor_health.h"
 const GpsPrivacyMode GPS_PRIVACY_MODE = GPS_PRIVACY_OBFUSCATED;
 
 // === TIME - NTP Configuration ===
@@ -7634,6 +7636,311 @@ void setLEDMode(bool fastMode) {
 // ======================
 // SETUP FUNCTION
 // ======================
+static void initSht4x() {
+  Serial.println("Initializing SHT4x...");
+  if (!DISABLE_SHT4X && sensorLocations.sht4x.found) {
+    TwoWire* sht4xWire = getI2CBus(sensorLocations.sht4x.bus);
+    sht4x.begin(*sht4xWire, 0x44);
+    delay(10); 
+    float temp_test, hum_test;
+    uint16_t error = sht4x.measureHighPrecision(temp_test, hum_test);
+    if (error == 0) {
+      Serial.print("SHT4x sensor initialized and test read successful on ");
+      Serial.print(sensorLocations.sht4x.bus == 0 ? "PRIMARY" : "SECONDARY");
+      Serial.println(" I2C bus.");
+      sht4xAvailable = true;
+
+      // Query serial number and attempt to identify SHT40/41/45 variant
+      // Based on empirical testing: SHT41 has upper word 0x151D, SHT40 has 0x0Dxx-0x0Exx range
+      // This is NOT officially documented by Sensirion - treat as best-effort detection
+      uint32_t sht4xSerial = 0;
+      int16_t serialError = sht4x.serialNumber(sht4xSerial);
+      if (serialError == 0) {
+        uint16_t upperWord = (sht4xSerial >> 16) & 0xFFFF;
+
+        // Attempt auto-detection based on empirical serial number patterns
+        const char* detected = sht4xVariantFromSerial(upperWord);
+        if (ENABLE_DEBUG_OUTPUT) {
+          Serial.printf("  Serial: %lu (0x%08lX), upper=0x%04X\n", sht4xSerial, sht4xSerial, upperWord);
+        }
+#ifdef SHT4X_VARIANT_OVERRIDE
+        sht4xDetectedVariant = SHT4X_VARIANT_OVERRIDE;
+        Serial.printf("  Variant forced to %s by SHT4X_VARIANT_OVERRIDE\n", SHT4X_VARIANT_OVERRIDE);
+        if (detected && strcmp(detected, SHT4X_VARIANT_OVERRIDE) != 0) {
+          Serial.printf("  WARNING: the serial number says %s\n", detected);
+        }
+#else
+        if (detected) {
+          sht4xDetectedVariant = detected;
+          Serial.printf("  Variant detected from serial number: %s\n", detected);
+        } else {
+          sht4xDetectedVariant = "SHT4x";
+          Serial.printf("  Variant unknown: serial prefix 0x%04X is not in sht4x_variant.h. Reporting it as SHT4x; "
+                        "add the serial to SHT4X_SERIALS.md and sht4x_variant.h, or set SHT4X_VARIANT_OVERRIDE in credentials.h.\n", upperWord);
+        }
+#endif
+      } else {
+#ifdef SHT4X_VARIANT_OVERRIDE
+        sht4xDetectedVariant = SHT4X_VARIANT_OVERRIDE;
+        Serial.printf("  Could not read serial number (error: %d); variant forced to %s by SHT4X_VARIANT_OVERRIDE\n", serialError, SHT4X_VARIANT_OVERRIDE);
+#else
+        sht4xDetectedVariant = "SHT4x";
+        Serial.printf("  Could not read serial number (error: %d), so the variant is unknown. Reporting it as SHT4x.\n", serialError);
+#endif
+      }
+
+      // Initialize calibration method tracking
+      initializeFactoryCalibration("sht4x");
+    } else {
+      Serial.print("SHT4x initialization or test read failed. Error: "); Serial.println(error);
+    }
+  } else if (!DISABLE_SHT4X) {
+    Serial.println("SHT4x not detected during bus scan.");
+  } else {
+    Serial.println("SHT4x sensor force-disabled.");
+  }
+  sht4xAvailable = sht4xAvailable && !DISABLE_SHT4X;
+}
+
+static void initBmp390() {
+  Serial.println("Initializing BMP3xx (BMP380/BMP388/BMP390/BMP300L)...");
+  if (!DISABLE_BMP390 && sensorLocations.bmp390.found) {
+    bool foundBMP390 = false;
+
+    // If BMP3xx is on secondary bus and board supports dual I2C, temporarily switch
+    if (sensorLocations.bmp390.bus == 1 && HAS_DUAL_I2C()) {
+      Serial.println("BMP3xx detected on secondary I2C bus - configuring for isolation mode...");
+      Wire.end();
+      delay(100);
+      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
+      delay(100);
+    } else if (sensorLocations.bmp390.bus == 1 && !HAS_DUAL_I2C()) {
+      Serial.println("BMP3xx: Ignoring bus assignment - single I2C controller board");
+      sensorLocations.bmp390.bus = 0;
+    }
+
+    if (isI2CDeviceAvailable(0x77)) {
+        if (bmp390.begin_I2C(0x77)) {
+            Serial.print("BMP3xx sensor initialized at 0x77 on ");
+            Serial.print(sensorLocations.bmp390.bus == 0 ? "PRIMARY" : "SECONDARY");
+            Serial.println(" bus.");
+            foundBMP390 = true;
+        }
+    }
+    if (!foundBMP390 && isI2CDeviceAvailable(0x76)) {
+         if (bmp390.begin_I2C(0x76)) {
+            Serial.print("BMP3xx sensor initialized at 0x76 on ");
+            Serial.print(sensorLocations.bmp390.bus == 0 ? "PRIMARY" : "SECONDARY");
+            Serial.println(" bus.");
+            foundBMP390 = true;
+        }
+    }
+
+    if (foundBMP390) {
+        bmp390Available = true;
+
+        // Configure oversampling and filter for high accuracy
+        bmp390.setTemperatureOversampling(BMP3_OVERSAMPLING_8X);
+        bmp390.setPressureOversampling(BMP3_OVERSAMPLING_16X);
+        bmp390.setIIRFilterCoeff(BMP3_IIR_FILTER_COEFF_3);
+        bmp390.setOutputDataRate(BMP3_ODR_50_HZ);
+
+        // Test read to verify sensor is working
+        // Do this BEFORE switching buses - sensor is still on secondary if that's where it was detected
+        delay(500);
+        if (bmp390.performReading()) {
+            Serial.println("BMP3xx configured and responding correctly.");
+            if (ENABLE_DEBUG_OUTPUT) {
+                Serial.print("  Initial pressure test: "); Serial.print(bmp390.pressure / 100.0, 2); Serial.println(" hPa");
+            }
+        } else {
+            Serial.println("BMP390 configured but initial test read failed.");
+            bmp390Available = false;
+        }
+    } else {
+        Serial.println("BMP390 .begin_I2C() failed.");
+    }
+
+    // Switch back to primary bus AFTER test read is complete
+    if (sensorLocations.bmp390.bus == 1 && HAS_DUAL_I2C()) {
+      Wire.end();
+      delay(100);
+      Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
+      delay(100);
+      Serial.println("Switched I2C back to primary bus for remaining sensors.");
+    }
+  } else if (!DISABLE_BMP390) {
+    Serial.println("BMP390 not detected during bus scan.");
+  } else {
+    Serial.println("BMP390 sensor force-disabled.");
+  }
+  bmp390Available = bmp390Available && !DISABLE_BMP390;
+}
+
+static void initMs5611() {
+  // MS5611 initialization
+  Serial.println("Initializing MS5611...");
+  if (!DISABLE_MS5611 && sensorLocations.ms5611.found) {
+    bool foundMS5611 = false;
+
+    // If MS5611 is on secondary bus, switch to it
+    if (sensorLocations.ms5611.bus == 1 && HAS_DUAL_I2C()) {
+      Serial.println("MS5611 detected on secondary I2C bus - switching to secondary bus...");
+      Wire.end();
+      delay(100);
+      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
+      delay(100);
+    } else if (sensorLocations.ms5611.bus == 1 && !HAS_DUAL_I2C()) {
+      Serial.println("MS5611: Ignoring bus assignment - single I2C controller board");
+      sensorLocations.ms5611.bus = 0;
+    }
+
+    // Try both addresses (0x77 default, 0x76 alternate)
+    if (isI2CDeviceAvailable(0x77)) {
+      ms5611 = MS5611(0x77);
+      if (ms5611.begin()) {
+        Serial.print("MS5611 sensor initialized at 0x77 on ");
+        Serial.print(sensorLocations.ms5611.bus == 0 ? "PRIMARY" : "SECONDARY");
+        Serial.println(" bus.");
+        foundMS5611 = true;
+      }
+    }
+    if (!foundMS5611 && isI2CDeviceAvailable(0x76)) {
+      ms5611 = MS5611(0x76);
+      if (ms5611.begin()) {
+        Serial.print("MS5611 sensor initialized at 0x76 on ");
+        Serial.print(sensorLocations.ms5611.bus == 0 ? "PRIMARY" : "SECONDARY");
+        Serial.println(" bus.");
+        foundMS5611 = true;
+      }
+    }
+
+    if (foundMS5611) {
+      ms5611Available = true;
+      // Set oversampling for high resolution (OSR_ULTRA_HIGH = 4096)
+      ms5611.setOversampling(OSR_ULTRA_HIGH);
+      Serial.println("MS5611 configured with ultra-high oversampling.");
+
+      // Print PROM calibration coefficients for diagnostics
+      if (ENABLE_DEBUG_OUTPUT) {
+        Serial.println("MS5611 PROM calibration coefficients:");
+        for (int i = 0; i < 8; i++) {
+          Serial.printf("  C[%d] = %u (0x%04X)\n", i, ms5611.getProm(i), ms5611.getProm(i));
+        }
+      }
+
+      // Test read to verify sensor is working
+      delay(100);
+      int result = ms5611.read();
+      if (result == MS5611_READ_OK) {
+        float testPressure = ms5611.getPressure();
+        if (ENABLE_DEBUG_OUTPUT) {
+          Serial.println("MS5611 responding correctly.");
+          Serial.print("  Initial pressure (mathMode=0): ");
+          Serial.print(testPressure, 2);
+          Serial.println(" hPa");
+        }
+
+        // Auto-detect MS5607 or clones that need factor 2 fix
+        // Below 3000 m, a reading under 700 hPa is not credible, so try mathMode=1
+        if (!NODE_ABOVE_3000M && testPressure < 700.0) {
+          if (ENABLE_DEBUG_OUTPUT) {
+            Serial.println("  Pressure too low - trying MS5607/clone mathMode (factor 2 fix)...");
+          }
+          ms5611.reset(1);  // Apply factor 2 fix for MS5607 or compatible clones
+          ms5611.setOversampling(OSR_ULTRA_HIGH);
+          delay(100);
+          result = ms5611.read();
+          if (result == MS5611_READ_OK) {
+            testPressure = ms5611.getPressure();
+            if (ENABLE_DEBUG_OUTPUT) {
+              Serial.print("  Pressure with mathMode=1: ");
+              Serial.print(testPressure, 2);
+              Serial.println(" hPa");
+            }
+            if (testPressure >= 700.0 && testPressure <= 1100.0) {
+              Serial.println("  MS5611 using MS5607-compatible math (factor 2 fix applied).");
+            } else {
+              Serial.println("  WARNING: MS5611 pressure out of range, sensor may be faulty.");
+            }
+          }
+        }
+
+        if (ENABLE_DEBUG_OUTPUT) {
+          Serial.print("  Temperature: ");
+          Serial.print(ms5611.getTemperature(), 2);
+          Serial.println(" °C");
+        }
+      } else {
+        Serial.print("MS5611 initial test read failed, error: ");
+        Serial.println(result);
+        ms5611Available = false;
+      }
+    } else {
+      Serial.println("MS5611 .begin() failed.");
+    }
+
+    // Switch back to primary bus AFTER initialization
+    if (sensorLocations.ms5611.bus == 1 && HAS_DUAL_I2C()) {
+      Wire.end();
+      delay(100);
+      Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
+      delay(100);
+      Serial.println("Switched I2C back to primary bus for remaining sensors.");
+    }
+  } else if (!DISABLE_MS5611) {
+    Serial.println("MS5611 not detected during bus scan.");
+  } else {
+    Serial.println("MS5611 sensor force-disabled.");
+  }
+  ms5611Available = ms5611Available && !DISABLE_MS5611;
+}
+
+// Sensors the bus scan found: started at boot, and started again each cycle if they are not running,
+// up to the limits in sensor_health.h. A sensor the scan did not find is never retried.
+enum { R_SHT4X, R_BMP390, R_MS5611, R_COUNT };
+struct Retryable {
+  const char* name;
+  bool* available;
+  void (*init)();
+  bool (*detected)();
+  SensorHealth health;
+};
+static Retryable retryable[R_COUNT] = {
+  {"SHT4x",  &sht4xAvailable,  initSht4x,  []() { return !DISABLE_SHT4X && sensorLocations.sht4x.found; }},
+  {"BMP390", &bmp390Available, initBmp390, []() { return !DISABLE_BMP390 && sensorLocations.bmp390.found; }},
+  {"MS5611", &ms5611Available, initMs5611, []() { return !DISABLE_MS5611 && sensorLocations.ms5611.found; }},
+};
+
+// (Takes an index, not the struct: the Arduino build puts generated prototypes above the struct.)
+static void tryStart(int i) {
+  Retryable& r = retryable[i];
+  r.init();
+  if (!r.detected()) return;
+  if (*r.available) { startSucceeded(r.health); return; }
+  startFailed(r.health);
+  if (r.health.gaveUp) Serial.printf("%s: found on the bus but would not start after %d tries. Giving up until the next restart.\n", r.name, MAX_START_ATTEMPTS);
+}
+
+static void retryFailedSensors() {
+  for (int i = 0; i < R_COUNT; i++) {
+    Retryable& r = retryable[i];
+    if (!r.detected() || *r.available || r.health.gaveUp) continue;
+    Serial.printf("%s: found on the bus but not running, starting it again\n", r.name);
+    tryStart(i);
+  }
+}
+
+// Call after each read of a retryable sensor. Repeated failures mark it as gone so it is started again.
+static void noteReadResult(int i, bool ok) {
+  Retryable& r = retryable[i];
+  if (ok) { readSucceeded(r.health); return; }
+  if (!readFailed(r.health)) return;
+  *r.available = false;
+  Serial.printf("%s stopped answering%s\n", r.name,
+                r.health.gaveUp ? " too often. Giving up until the next restart." : ". Will try to start it again.");
+}
+
 void setup() {
   // Initialize Serial with timeout to prevent hanging on standalone power
   Serial.begin(115200);
@@ -8380,69 +8687,7 @@ void setup() {
   }
   sgp41Available = sgp41Available && !DISABLE_SGP41;
 
-  Serial.println("Initializing SHT4x...");
-  if (!DISABLE_SHT4X && sensorLocations.sht4x.found) {
-    TwoWire* sht4xWire = getI2CBus(sensorLocations.sht4x.bus);
-    sht4x.begin(*sht4xWire, 0x44);
-    delay(10); 
-    float temp_test, hum_test;
-    uint16_t error = sht4x.measureHighPrecision(temp_test, hum_test);
-    if (error == 0) {
-      Serial.print("SHT4x sensor initialized and test read successful on ");
-      Serial.print(sensorLocations.sht4x.bus == 0 ? "PRIMARY" : "SECONDARY");
-      Serial.println(" I2C bus.");
-      sht4xAvailable = true;
-
-      // Query serial number and attempt to identify SHT40/41/45 variant
-      // Based on empirical testing: SHT41 has upper word 0x151D, SHT40 has 0x0Dxx-0x0Exx range
-      // This is NOT officially documented by Sensirion - treat as best-effort detection
-      uint32_t sht4xSerial = 0;
-      int16_t serialError = sht4x.serialNumber(sht4xSerial);
-      if (serialError == 0) {
-        uint16_t upperWord = (sht4xSerial >> 16) & 0xFFFF;
-
-        // Attempt auto-detection based on empirical serial number patterns
-        const char* detected = sht4xVariantFromSerial(upperWord);
-        if (ENABLE_DEBUG_OUTPUT) {
-          Serial.printf("  Serial: %lu (0x%08lX), upper=0x%04X\n", sht4xSerial, sht4xSerial, upperWord);
-        }
-#ifdef SHT4X_VARIANT_OVERRIDE
-        sht4xDetectedVariant = SHT4X_VARIANT_OVERRIDE;
-        Serial.printf("  Variant forced to %s by SHT4X_VARIANT_OVERRIDE\n", SHT4X_VARIANT_OVERRIDE);
-        if (detected && strcmp(detected, SHT4X_VARIANT_OVERRIDE) != 0) {
-          Serial.printf("  WARNING: the serial number says %s\n", detected);
-        }
-#else
-        if (detected) {
-          sht4xDetectedVariant = detected;
-          Serial.printf("  Variant detected from serial number: %s\n", detected);
-        } else {
-          sht4xDetectedVariant = "SHT4x";
-          Serial.printf("  Variant unknown: serial prefix 0x%04X is not in sht4x_variant.h. Reporting it as SHT4x; "
-                        "add the serial to SHT4X_SERIALS.md and sht4x_variant.h, or set SHT4X_VARIANT_OVERRIDE in credentials.h.\n", upperWord);
-        }
-#endif
-      } else {
-#ifdef SHT4X_VARIANT_OVERRIDE
-        sht4xDetectedVariant = SHT4X_VARIANT_OVERRIDE;
-        Serial.printf("  Could not read serial number (error: %d); variant forced to %s by SHT4X_VARIANT_OVERRIDE\n", serialError, SHT4X_VARIANT_OVERRIDE);
-#else
-        sht4xDetectedVariant = "SHT4x";
-        Serial.printf("  Could not read serial number (error: %d), so the variant is unknown. Reporting it as SHT4x.\n", serialError);
-#endif
-      }
-
-      // Initialize calibration method tracking
-      initializeFactoryCalibration("sht4x");
-    } else {
-      Serial.print("SHT4x initialization or test read failed. Error: "); Serial.println(error);
-    }
-  } else if (!DISABLE_SHT4X) {
-    Serial.println("SHT4x not detected during bus scan.");
-  } else {
-    Serial.println("SHT4x sensor force-disabled.");
-  }
-  sht4xAvailable = sht4xAvailable && !DISABLE_SHT4X;
+  tryStart(R_SHT4X);
 
   Serial.println("Initializing TMP117...");
   if (sensorLocations.tmp117.found) {
@@ -8567,193 +8812,9 @@ void setup() {
   }
   bmp280Available = bmp280Available && !DISABLE_BMP280;
 
-  Serial.println("Initializing BMP3xx (BMP380/BMP388/BMP390/BMP300L)...");
-  if (!DISABLE_BMP390 && sensorLocations.bmp390.found) {
-    bool foundBMP390 = false;
+  tryStart(R_BMP390);
 
-    // If BMP3xx is on secondary bus and board supports dual I2C, temporarily switch
-    if (sensorLocations.bmp390.bus == 1 && HAS_DUAL_I2C()) {
-      Serial.println("BMP3xx detected on secondary I2C bus - configuring for isolation mode...");
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-      delay(100);
-    } else if (sensorLocations.bmp390.bus == 1 && !HAS_DUAL_I2C()) {
-      Serial.println("BMP3xx: Ignoring bus assignment - single I2C controller board");
-      sensorLocations.bmp390.bus = 0;
-    }
-
-    if (isI2CDeviceAvailable(0x77)) {
-        if (bmp390.begin_I2C(0x77)) {
-            Serial.print("BMP3xx sensor initialized at 0x77 on ");
-            Serial.print(sensorLocations.bmp390.bus == 0 ? "PRIMARY" : "SECONDARY");
-            Serial.println(" bus.");
-            foundBMP390 = true;
-        }
-    }
-    if (!foundBMP390 && isI2CDeviceAvailable(0x76)) {
-         if (bmp390.begin_I2C(0x76)) {
-            Serial.print("BMP3xx sensor initialized at 0x76 on ");
-            Serial.print(sensorLocations.bmp390.bus == 0 ? "PRIMARY" : "SECONDARY");
-            Serial.println(" bus.");
-            foundBMP390 = true;
-        }
-    }
-
-    if (foundBMP390) {
-        bmp390Available = true;
-
-        // Configure oversampling and filter for high accuracy
-        bmp390.setTemperatureOversampling(BMP3_OVERSAMPLING_8X);
-        bmp390.setPressureOversampling(BMP3_OVERSAMPLING_16X);
-        bmp390.setIIRFilterCoeff(BMP3_IIR_FILTER_COEFF_3);
-        bmp390.setOutputDataRate(BMP3_ODR_50_HZ);
-
-        // Test read to verify sensor is working
-        // Do this BEFORE switching buses - sensor is still on secondary if that's where it was detected
-        delay(500);
-        if (bmp390.performReading()) {
-            Serial.println("BMP3xx configured and responding correctly.");
-            if (ENABLE_DEBUG_OUTPUT) {
-                Serial.print("  Initial pressure test: "); Serial.print(bmp390.pressure / 100.0, 2); Serial.println(" hPa");
-            }
-        } else {
-            Serial.println("BMP390 configured but initial test read failed.");
-        }
-    } else {
-        Serial.println("BMP390 .begin_I2C() failed.");
-    }
-
-    // Switch back to primary bus AFTER test read is complete
-    if (sensorLocations.bmp390.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-      delay(100);
-      Serial.println("Switched I2C back to primary bus for remaining sensors.");
-    }
-  } else if (!DISABLE_BMP390) {
-    Serial.println("BMP390 not detected during bus scan.");
-  } else {
-    Serial.println("BMP390 sensor force-disabled.");
-  }
-  bmp390Available = bmp390Available && !DISABLE_BMP390;
-
-  // MS5611 initialization
-  Serial.println("Initializing MS5611...");
-  if (!DISABLE_MS5611 && sensorLocations.ms5611.found) {
-    bool foundMS5611 = false;
-
-    // If MS5611 is on secondary bus, switch to it
-    if (sensorLocations.ms5611.bus == 1 && HAS_DUAL_I2C()) {
-      Serial.println("MS5611 detected on secondary I2C bus - switching to secondary bus...");
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-      delay(100);
-    } else if (sensorLocations.ms5611.bus == 1 && !HAS_DUAL_I2C()) {
-      Serial.println("MS5611: Ignoring bus assignment - single I2C controller board");
-      sensorLocations.ms5611.bus = 0;
-    }
-
-    // Try both addresses (0x77 default, 0x76 alternate)
-    if (isI2CDeviceAvailable(0x77)) {
-      ms5611 = MS5611(0x77);
-      if (ms5611.begin()) {
-        Serial.print("MS5611 sensor initialized at 0x77 on ");
-        Serial.print(sensorLocations.ms5611.bus == 0 ? "PRIMARY" : "SECONDARY");
-        Serial.println(" bus.");
-        foundMS5611 = true;
-      }
-    }
-    if (!foundMS5611 && isI2CDeviceAvailable(0x76)) {
-      ms5611 = MS5611(0x76);
-      if (ms5611.begin()) {
-        Serial.print("MS5611 sensor initialized at 0x76 on ");
-        Serial.print(sensorLocations.ms5611.bus == 0 ? "PRIMARY" : "SECONDARY");
-        Serial.println(" bus.");
-        foundMS5611 = true;
-      }
-    }
-
-    if (foundMS5611) {
-      ms5611Available = true;
-      // Set oversampling for high resolution (OSR_ULTRA_HIGH = 4096)
-      ms5611.setOversampling(OSR_ULTRA_HIGH);
-      Serial.println("MS5611 configured with ultra-high oversampling.");
-
-      // Print PROM calibration coefficients for diagnostics
-      if (ENABLE_DEBUG_OUTPUT) {
-        Serial.println("MS5611 PROM calibration coefficients:");
-        for (int i = 0; i < 8; i++) {
-          Serial.printf("  C[%d] = %u (0x%04X)\n", i, ms5611.getProm(i), ms5611.getProm(i));
-        }
-      }
-
-      // Test read to verify sensor is working
-      delay(100);
-      int result = ms5611.read();
-      if (result == MS5611_READ_OK) {
-        float testPressure = ms5611.getPressure();
-        if (ENABLE_DEBUG_OUTPUT) {
-          Serial.println("MS5611 responding correctly.");
-          Serial.print("  Initial pressure (mathMode=0): ");
-          Serial.print(testPressure, 2);
-          Serial.println(" hPa");
-        }
-
-        // Auto-detect MS5607 or clones that need factor 2 fix
-        // Below 3000 m, a reading under 700 hPa is not credible, so try mathMode=1
-        if (!NODE_ABOVE_3000M && testPressure < 700.0) {
-          if (ENABLE_DEBUG_OUTPUT) {
-            Serial.println("  Pressure too low - trying MS5607/clone mathMode (factor 2 fix)...");
-          }
-          ms5611.reset(1);  // Apply factor 2 fix for MS5607 or compatible clones
-          ms5611.setOversampling(OSR_ULTRA_HIGH);
-          delay(100);
-          result = ms5611.read();
-          if (result == MS5611_READ_OK) {
-            testPressure = ms5611.getPressure();
-            if (ENABLE_DEBUG_OUTPUT) {
-              Serial.print("  Pressure with mathMode=1: ");
-              Serial.print(testPressure, 2);
-              Serial.println(" hPa");
-            }
-            if (testPressure >= 700.0 && testPressure <= 1100.0) {
-              Serial.println("  MS5611 using MS5607-compatible math (factor 2 fix applied).");
-            } else {
-              Serial.println("  WARNING: MS5611 pressure out of range, sensor may be faulty.");
-            }
-          }
-        }
-
-        if (ENABLE_DEBUG_OUTPUT) {
-          Serial.print("  Temperature: ");
-          Serial.print(ms5611.getTemperature(), 2);
-          Serial.println(" °C");
-        }
-      } else {
-        Serial.print("MS5611 initial test read failed, error: ");
-        Serial.println(result);
-      }
-    } else {
-      Serial.println("MS5611 .begin() failed.");
-    }
-
-    // Switch back to primary bus AFTER initialization
-    if (sensorLocations.ms5611.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-      delay(100);
-      Serial.println("Switched I2C back to primary bus for remaining sensors.");
-    }
-  } else if (!DISABLE_MS5611) {
-    Serial.println("MS5611 not detected during bus scan.");
-  } else {
-    Serial.println("MS5611 sensor force-disabled.");
-  }
-  ms5611Available = ms5611Available && !DISABLE_MS5611;
+  tryStart(R_MS5611);
 
   Serial.println("Initializing BME680...");
   if (!DISABLE_BME680 && sensorLocations.bme680.found) {
@@ -9845,10 +9906,11 @@ uint32_t readAllSensors() {
   Serial.printf("Cycle timestamp: %lu\n", cycleStartTime);
   Serial.println("============================================");
 
+  retryFailedSensors();
+
   // Reset sensor hierarchy for this cycle
   resetSensorHierarchy();
 
-  uint16_t errorLoop;
 
   // --- Temperature & Humidity Sensors ---
 
@@ -9873,10 +9935,12 @@ uint32_t readAllSensors() {
   // Note: SHT4x stores reference to correct Wire object from initialization.
   // No bus switching needed - library uses stored Wire/Wire1 reference.
   if (sht4xAvailable) {
-    float sht_temp_val = 0, sht_hum_val = 0;
-    errorLoop = sht4x.measureHighPrecision(sht_temp_val, sht_hum_val);
+    float sht_v[2];
+    bool sht_ok = readMedian([](float* v) { return sht4x.measureHighPrecision(v[0], v[1]) == 0; }, 2, sht_v);
+    noteReadResult(R_SHT4X, sht_ok);
+    float sht_temp_val = sht_v[0], sht_hum_val = sht_v[1];
 
-    if (errorLoop == 0) {
+    if (sht_ok) {
       Serial.printf("%s:\n", sht4xDetectedVariant.c_str());
       Serial.printf("  Temp: %.2f °C, Humidity: %.2f %%\n", sht_temp_val, sht_hum_val);
       if (!DISABLE_SHT4X_TEMPERATURE) {
@@ -9890,7 +9954,7 @@ uint32_t readAllSensors() {
         Serial.println("  (Humidity disabled by config)");
       }
     } else {
-      Serial.printf("%s read failed, error: %d\n", sht4xDetectedVariant.c_str(), errorLoop);
+      Serial.printf("%s read failed or the readings disagreed\n", sht4xDetectedVariant.c_str());
     }
   }
 
@@ -10105,7 +10169,15 @@ uint32_t readAllSensors() {
       delay(50);
     }
 
-    if (bmp390.performReading()) {
+    float bmp_v[2];
+    bool bmp_ok = readMedian([](float* v) {
+      if (!bmp390.performReading()) return false;
+      v[0] = bmp390.pressure / 100.0F;
+      v[1] = bmp390.temperature;
+      return true;
+    }, 2, bmp_v);
+    noteReadResult(R_BMP390, bmp_ok);
+    if (bmp_ok) {
       // Switch back to primary bus
       if (sensorLocations.bmp390.bus == 1 && HAS_DUAL_I2C()) {
         Wire.end();
@@ -10114,8 +10186,8 @@ uint32_t readAllSensors() {
         delay(50);
       }
 
-      float pressure_hPa = bmp390.pressure / 100.0F;
-      float bmp390_temp = bmp390.temperature;
+      float pressure_hPa = bmp_v[0];
+      float bmp390_temp = bmp_v[1];
 
       // Skip publishing first 2 reads after boot - sensor needs time to stabilize
       if (bmp390WarmupReadsRemaining > 0) {
@@ -10141,7 +10213,7 @@ uint32_t readAllSensors() {
         Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
         delay(50);
       }
-      Serial.println("BMP390 read failed");
+      Serial.println("BMP390 read failed or the readings disagreed");
     }
   }
 
@@ -10155,8 +10227,15 @@ uint32_t readAllSensors() {
       delay(50);
     }
 
-    int result = ms5611.read();
-    if (result == MS5611_READ_OK) {
+    float ms_v[2];
+    bool ms_ok = readMedian([](float* v) {
+      if (ms5611.read() != MS5611_READ_OK) return false;
+      v[0] = ms5611.getPressure();  // Already in mBar (= hPa)
+      v[1] = ms5611.getTemperature();
+      return true;
+    }, 2, ms_v);
+    noteReadResult(R_MS5611, ms_ok);
+    if (ms_ok) {
       // Switch back to primary bus
       if (sensorLocations.ms5611.bus == 1 && HAS_DUAL_I2C()) {
         Wire.end();
@@ -10165,8 +10244,8 @@ uint32_t readAllSensors() {
         delay(50);
       }
 
-      float pressure_hPa = ms5611.getPressure();  // Already in mBar (= hPa)
-      float ms5611_temp = ms5611.getTemperature();
+      float pressure_hPa = ms_v[0];
+      float ms5611_temp = ms_v[1];
 
       // Skip publishing first 2 reads after boot - sensor needs time to stabilize
       if (ms5611WarmupReadsRemaining > 0) {
@@ -10193,8 +10272,7 @@ uint32_t readAllSensors() {
         Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
         delay(50);
       }
-      Serial.print("MS5611 read failed, error: ");
-      Serial.println(result);
+      Serial.println("MS5611 read failed or the readings disagreed");
     }
   }
 
