@@ -14,3 +14,5 @@ summary { cursor: pointer; font-weight: 600; }
 dialog { max-width: 34rem; }
 #changes { max-height: 50vh; overflow: auto; overflow-wrap: anywhere; }
 #log { max-height: 15rem; overflow: auto; white-space: pre-wrap; font-size: .8rem; }
+.pending { border-left: .25rem solid orange; padding-left: .5rem; }
+.pending::after { content: "Not on the board yet"; display: block; color: orange; font-size: .8rem; }

@@ -127,6 +127,14 @@ function show(values) {
   applyBoard();
 }
 
+// Highlights every field that differs from what the board holds.
+function mark() {
+  for (const input of $('fields').querySelectorAll('label input, label select')) {
+    const secret = SECRETS.includes(input.name) || input.name === 'update_key';   // empty means "keep"
+    input.closest('label').classList.toggle('pending', (!secret || input.value !== '') && input.value !== original[input.name]);
+  }
+}
+
 // ---- Serial ----
 async function readLines(port) {
   const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
@@ -187,13 +195,15 @@ $('connect').addEventListener('click', async () => {
     // A new board gets everything remembered; one already set up only what it is missing.
     const skip = values.country ? [...PER_SENSOR, ...Object.keys(values).filter((k) => values[k] !== '')] : PER_SENSOR;
     const filled = saved ? fill(saved, skip) : 0;
-    say(`Connected: ${info}` + (filled ? `. ${filled} field(s) filled in from last time: check them, then save.` : ''));
+    mark();
+    say(`Connected: ${info}. The form shows what is on the board; passwords and keys show only as set or not set.`
+      + (filled ? ` Highlighted: ${filled} field(s) filled in from last time, not on the board until you save.` : ''));
   } catch (e) {
     say(`Could not connect: ${e.message}`);
   }
 });
 
-$('settings').addEventListener('input', remember);
+$('settings').addEventListener('input', () => { remember(); mark(); });
 $('keep').addEventListener('change', remember);
 
 $('save-file').addEventListener('click', () => {
@@ -220,7 +230,9 @@ $('load-file').addEventListener('change', async (event) => {
     const risky = Object.keys(saved.values).filter((k) => !harmless(k) && !BOARD_KEYS.includes(k) && form[k]?.name === k
       && plain(saved.values[k]) && form[k].value !== saved.values[k]);
     const accept = !risky.length || await confirmChanges(risky, saved.values);
-    say(`Loaded ${fill(saved.values, accept ? [] : risky)} setting(s). Check them, then save.`);
+    const loaded = fill(saved.values, accept ? [] : risky);
+    mark();
+    say(`Loaded ${loaded} setting(s). Highlighted fields are not on the board until you save.`);
   } catch (e) {
     say(`Could not load that file: ${e.message}`);
   }
@@ -242,6 +254,7 @@ $('settings').addEventListener('submit', async (event) => {
       say(`Saving ${saved + 1} of ${changed.length}: ${input.name}...`);
       await command(`set ${input.name}=${input.value}`);
       original[input.name] = input.value;
+      mark();
       saved++;
     }
     await command('reboot');
