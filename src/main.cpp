@@ -9999,7 +9999,9 @@ uint32_t readAllSensors() {
       if (ms5611.read() != MS5611_READ_OK) return false;
       v[0] = ms5611.getPressure();  // Already in mBar (= hPa)
       v[1] = ms5611.getTemperature();
-      return true;
+      // The library reports success when a failed transfer reads as zero, so reject anything
+      // outside the chip's rated range (datasheet: 10 to 1200 hPa, -40 to 85 °C).
+      return v[0] >= 10 && v[0] <= 1200 && v[1] >= -40 && v[1] <= 85;
     }, 2, ms_v);
     noteReadResult(R_MS5611, ms_ok);
     if (ms_ok) {

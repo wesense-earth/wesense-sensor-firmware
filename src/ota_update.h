@@ -133,9 +133,13 @@ static bool otaKeySet() {
   return false;
 }
 
+// The certificate authorities built into the ESP-IDF libraries.
+extern const uint8_t caBundle[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t caBundleEnd[] asm("_binary_x509_crt_bundle_end");
+
 // Opens url for reading. GitHub redirects release downloads, so follow redirects.
 static int otaGet(HTTPClient& http, WiFiClientSecure& tls, const String& url) {
-  tls.useBuiltinCACertBundle();
+  tls.setCACertBundle(caBundle, caBundleEnd - caBundle);
   http.setTimeout(OTA_STALL_MS);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   if (!http.begin(tls, url)) return -1;
