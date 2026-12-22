@@ -1,5 +1,5 @@
 #!/bin/bash
-# Host test: a command signed by tools/ota.py parses in ota_manifest.h, its signature verifies,
+# Host test: a list signed by tools/release.py parses in src/ota_manifest.h, its signatures verify,
 # and the acceptance rules refuse what they should. Needs g++, python3 and openssl.
 set -eu
 cd "$(dirname "$0")/.."
@@ -8,44 +8,49 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 openssl ecparam -name prime256v1 -genkey -noout -out "$dir/key.pem"
 openssl ec -in "$dir/key.pem" -pubout -out "$dir/pub.pem" 2>/dev/null
-python3 - "$dir" <<'PY'
+python3 -B - "$dir" <<'PY'
 import sys, pathlib
 sys.path.insert(0, "tools")
-import ota
+import release
 d = pathlib.Path(sys.argv[1])
-ota.KEY = d / "key.pem"
-cmd = ota.manifest("wesense/v2/wifi/nz/auk/office_a1b2", 1800000000, b"x" * 1000, "https://example.org/fw/a.bin")
-body, sig = cmd.rsplit("|", 1)
-(d / "cmd").write_text(cmd)
-(d / "body").write_text(body)
-(d / "sig").write_bytes(bytes.fromhex(sig))
+for b in release.BOARDS:
+    (d / f"wesense-{b}-app.bin").write_bytes(b.encode() * 100)
+release.sign_folder(d / "key.pem", d, "1800000000")
+assert len(release.public_der(d / "key.pem")) == 91     # the size of the update_key setting
+body, sig = (d / "manifest-esp32c6.txt").read_text().strip().rsplit("|", 1)
+(d / "body").write_text(body); (d / "sig").write_bytes(bytes.fromhex(sig))
+image = (d / "wesense-esp32c6-update.bin").read_bytes()
+(d / "app").write_bytes(image[:-512]); (d / "appsig").write_bytes(image[-512:].rstrip(b"\0"))
 PY
 openssl dgst -sha256 -verify "$dir/pub.pem" -signature "$dir/sig" "$dir/body" >/dev/null
+openssl dgst -sha256 -verify "$dir/pub.pem" -signature "$dir/appsig" "$dir/app" >/dev/null
 cat > "$dir/t.cpp" <<'CPP'
 #include <assert.h>
 #include <stdio.h>
 #include <string>
 #include "ota_manifest.h"
 int main(int, char** argv) {
-  const std::string cmd = argv[1], me = "wesense/v2/wifi/nz/auk/office_a1b2";
+  const std::string list = argv[1];
   OtaManifest m;
-  assert(otaParseManifest(cmd.c_str(), m));
-  assert(m.build == 1800000000u && m.size == 1000 && m.signedLen == cmd.rfind('|'));
-  assert(!otaRejectReason(m, me.c_str(), 1799999999u, 2000));
-  assert(otaRejectReason(m, "wesense/v2/wifi/nz/auk/shed_ffff", 0, 2000));   // another device
-  assert(otaRejectReason(m, me.c_str(), 1800000000u, 2000));            // replay
-  assert(otaRejectReason(m, me.c_str(), 1900000000u, 2000));            // downgrade
-  assert(otaRejectReason(m, me.c_str(), 0, 999));                       // too big
-  strcpy(m.url, "http://example.org/a.bin");
-  assert(otaRejectReason(m, me.c_str(), 0, 2000));                      // plain http
+  assert(otaParseManifest(list.c_str(), m));
+  assert(m.build == 1800000000u && m.size == 7 * 100 + 512 && m.signedLen == list.rfind('|'));
+  assert(!strcmp(m.file, "wesense-esp32c6-update.bin"));
+  assert(!otaRejectReason(m, "esp32c6", 1799999999u, 0, 2000));
+  assert(otaRejectReason(m, "esp32c3", 0, 0, 2000));                  // another board
+  assert(otaRejectReason(m, "esp32c6", 1800000000u, 0, 2000));        // same release
+  assert(otaRejectReason(m, "esp32c6", 1900000000u, 0, 2000));        // downgrade
+  assert(otaRejectReason(m, "esp32c6", 0, 1800000000u, 2000));        // failed its trial before
+  assert(otaRejectReason(m, "esp32c6", 0, 0, 999));                   // too big
   assert(!otaParseManifest("", m));
-  assert(!otaParseManifest((cmd + "|x").c_str(), m));
-  assert(!otaParseManifest(cmd.substr(0, cmd.rfind('|')).c_str(), m));
-  assert(!otaParseManifest((cmd + "z").c_str(), m));
-  assert(!otaParseManifest(("t|99999999999|1|" + std::string(64, 'a') + "|u|" + std::string(20, 'a')).c_str(), m));
-  assert(!otaParseManifest((std::string(96, 't') + cmd).c_str(), m));
-  puts("PASS  OTA command signing, parsing and acceptance");
+  assert(!otaParseManifest((list + "|x").c_str(), m));
+  assert(!otaParseManifest(list.substr(0, list.rfind('|')).c_str(), m));
+  assert(!otaParseManifest((list + "z").c_str(), m));
+  const std::string tail = "|" + std::string(20, 'a'), sha = "|" + std::string(64, 'a') + "|";
+  assert(!otaParseManifest(("b|99999999999|1" + sha + "f" + tail).c_str(), m));
+  assert(!otaParseManifest(("b|1|1" + sha + "../f" + tail).c_str(), m));       // not a plain file name
+  assert(!otaParseManifest(("b|1|1" + sha + "https://x/f" + tail).c_str(), m));
+  puts("PASS  release list signing, parsing and acceptance");
 }
 CPP
-$CXX -std=gnu++11 -Wall -Werror -I. "$dir/t.cpp" -o "$dir/t"
-"$dir/t" "$(cat "$dir/cmd")"
+$CXX -std=gnu++11 -Wall -Werror -Isrc "$dir/t.cpp" -o "$dir/t"
+"$dir/t" "$(cat "$dir/manifest-esp32c6.txt")"

@@ -1,0 +1,42 @@
+# Weekly: try the newest version of every library. platformio.ini pins exact versions, so nothing
+# changes until someone edits it; this opens an issue saying what is newer and whether it builds.
+name: Library versions
+
+on:
+  schedule:
+    - cron: '0 18 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: pip install platformio==6.2.0
+      - id: newer
+        run: |
+          python tools/outdated.py > newer.txt
+          if [ -s newer.txt ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+      - id: build
+        if: steps.newer.outputs.found
+        continue-on-error: true
+        run: pio run
+      - if: steps.newer.outputs.found
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.build.outcome }}
+        run: |
+          printf '\nBuild with these versions: %s\n' "$RESULT" >> newer.txt
+          open=$(gh issue list --state open --search 'Newer library versions in:title' --json number -q '.[0].number')
+          if [ -n "$open" ]; then gh issue edit "$open" --body-file newer.txt
+          else gh issue create --title 'Newer library versions' --body-file newer.txt; fi

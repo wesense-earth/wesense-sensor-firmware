@@ -1,0 +1,7 @@
+[
+  { "label": "Build (ESP32-C6)", "command": "pio run -e esp32c6" },
+  { "label": "Build and upload (ESP32-C6)", "command": "pio run -e esp32c6 -t upload" },
+  { "label": "Serial monitor", "command": "pio device monitor" },
+  { "label": "Build all boards", "command": "pio run" },
+  { "label": "Refresh autocomplete", "command": "pio run -e esp32c6 -t compiledb" }
+]

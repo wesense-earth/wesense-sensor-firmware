@@ -1,8 +1,8 @@
 # SHT4x serial numbers
 
-Sensirion does not document any variant code in the SHT4x serial number. The firmware's auto-detect (`wesense-sensor-firmware.ino`, "Initializing SHT4x") compares the upper 16 bits of the serial against ranges taken from the owner's own sensors. This file collects serials from parts of **known** model, so we can see whether a real pattern exists.
+Sensirion does not document any variant code in the SHT4x serial number. The firmware's auto-detect (`src/main.cpp`, "Initializing SHT4x") compares the upper 16 bits of the serial against ranges taken from the owner's own sensors. This file collects serials from parts of **known** model, so we can see whether a real pattern exists.
 
-The firmware reports the model it detects from the serial (`sht4x_variant.h`). A serial it does not know is reported as plain `SHT4x`, and the boot log says so. To force a model, add `#define SHT4X_VARIANT_OVERRIDE "SHT45"` to `credentials.h`; it applies only when set.
+The firmware reports the model it detects from the serial (`sht4x_variant.h`). A serial it does not know is reported as plain `SHT4x`, and the boot log says so. To force a model, set `sht4x_model=SHT45` on the board; it applies only when set.
 
 ## Ranges currently in the firmware
 

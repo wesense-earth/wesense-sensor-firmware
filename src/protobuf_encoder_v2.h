@@ -231,8 +231,8 @@ public:
         // LoRa devices send DeviceMetadataV2 separately for caching
         if (transportMode == TRANSPORT_WIFI) {
             // Location
-            msg.latitude_e5 = locationE5(getLatitude(), GPS_PRIVACY_MODE);
-            msg.longitude_e5 = locationE5(getLongitude(), GPS_PRIVACY_MODE);
+            msg.latitude_e5 = locationE5(getLatitude(), (GpsPrivacyMode)gps_privacy);
+            msg.longitude_e5 = locationE5(getLongitude(), (GpsPrivacyMode)gps_privacy);
 
             // Altitude in centimeters (v2.1)
             float altMeters = getAltitudeMeters();
@@ -456,8 +456,8 @@ public:
         msg.timestamp = getCurrentUnixTime();
 
         // Location
-        msg.latitude_e5 = locationE5(getLatitude(), GPS_PRIVACY_MODE);
-        msg.longitude_e5 = locationE5(getLongitude(), GPS_PRIVACY_MODE);
+        msg.latitude_e5 = locationE5(getLatitude(), (GpsPrivacyMode)gps_privacy);
+        msg.longitude_e5 = locationE5(getLongitude(), (GpsPrivacyMode)gps_privacy);
         msg.altitude_cm = (int32_t)(getAltitudeMeters() * 100);
 
         // Device info

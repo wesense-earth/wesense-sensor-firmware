@@ -1,4 +1,4 @@
-// The pull-update command: target|build|size|sha256|url|signature
+// The list published for each board: board|build|size|sha256|file|signature
 // The signature (ECDSA P-256, DER, hex) covers everything before the last '|'.
 // Plain C++ so tests/ota.sh can run it on a computer.
 #pragma once
@@ -7,14 +7,14 @@
 #include <string.h>
 
 struct OtaManifest {
-  char target[96];      // MQTT topic prefix of the one device this is for
-  uint32_t build;       // Unix time of signing; must increase
+  char board[16];
+  uint32_t build;       // commit time of the release; higher is newer
   uint32_t size;
   uint8_t sha256[32];
-  char url[201];
+  char file[81];        // a plain file name in the same folder
   uint8_t sig[80];
   size_t sigLen;
-  size_t signedLen;     // how many bytes of the payload the signature covers
+  size_t signedLen;     // how many bytes of the text the signature covers
 };
 
 inline bool otaHex(const char* s, size_t n, uint8_t* out) {
@@ -39,10 +39,10 @@ inline bool otaNumber(const char* s, size_t n, uint32_t* out) {
   return true;
 }
 
-inline bool otaParseManifest(const char* payload, OtaManifest& m) {
+inline bool otaParseManifest(const char* text, OtaManifest& m) {
   const char* field[6];
   size_t len[6];
-  const char* p = payload;
+  const char* p = text;
   for (int i = 0; i < 6; i++) {
     const char* bar = strchr(p, '|');
     if ((bar == NULL) != (i == 5)) return false;
@@ -50,22 +50,24 @@ inline bool otaParseManifest(const char* payload, OtaManifest& m) {
     len[i] = bar ? (size_t)(bar - p) : strlen(p);
     if (bar) p = bar + 1;
   }
-  if (!len[0] || len[0] >= sizeof(m.target) || len[4] >= sizeof(m.url)) return false;
+  if (!len[0] || len[0] >= sizeof(m.board) || !len[4] || len[4] >= sizeof(m.file)) return false;
   if (len[3] != 64 || len[5] < 16 || len[5] > 2 * sizeof(m.sig) || len[5] % 2) return false;
   if (!otaNumber(field[1], len[1], &m.build) || !otaNumber(field[2], len[2], &m.size)) return false;
   if (!otaHex(field[3], len[3], m.sha256) || !otaHex(field[5], len[5], m.sig)) return false;
-  memcpy(m.target, field[0], len[0]); m.target[len[0]] = 0;
-  memcpy(m.url, field[4], len[4]); m.url[len[4]] = 0;
+  memcpy(m.board, field[0], len[0]); m.board[len[0]] = 0;
+  memcpy(m.file, field[4], len[4]); m.file[len[4]] = 0;
+  if (strspn(m.file, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != len[4]) return false;
   m.sigLen = len[5] / 2;
-  m.signedLen = (size_t)(field[5] - payload) - 1;
+  m.signedLen = (size_t)(field[5] - text) - 1;
   return true;
 }
 
-// NULL when the (already signature-checked) manifest may be applied to this device.
-inline const char* otaRejectReason(const OtaManifest& m, const char* myTarget, uint32_t lastBuild, uint32_t slotSize) {
-  if (strcmp(m.target, myTarget) != 0) return "signed for a different device";
-  if (m.build <= lastBuild) return "not newer than the last update";
-  if (m.size == 0 || m.size > slotSize) return "does not fit the update slot";
-  if (strncmp(m.url, "https://", 8) != 0) return "URL is not https";
+// NULL when the (already signature-checked) release may be installed on this board.
+inline const char* otaRejectReason(const OtaManifest& m, const char* myBoard, uint32_t myBuild,
+                                   uint32_t failedBuild, uint32_t slotSize) {
+  if (strcmp(m.board, myBoard) != 0) return "it is for a different board";
+  if (m.build <= myBuild) return "already up to date";
+  if (m.build == failedBuild) return "that release already failed its trial on this board";
+  if (m.size == 0 || m.size > slotSize) return "it does not fit the update slot";
   return NULL;
 }

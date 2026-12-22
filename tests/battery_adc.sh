@@ -22,5 +22,5 @@ int main() {
     puts("PASS  battery percent");
 }
 CPP
-$CXX -std=gnu++11 -Wall -Werror -I. "$dir/t.cpp" -o "$dir/t"
+$CXX -std=gnu++11 -Wall -Werror -Isrc "$dir/t.cpp" -o "$dir/t"
 "$dir/t"

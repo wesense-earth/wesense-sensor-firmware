@@ -75,3 +75,7 @@ logs/
 *.bak
 *.tmp
 .cache/
+
+# PlatformIO
+compile_commands.json
+__pycache__/

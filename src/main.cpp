@@ -1,97 +1,15 @@
 // ==========================================================
 // USER CONFIGURATION - QUICK SETTINGS
 // ==========================================================
-// Full documentation: See wiki Configuration.md
+// Full documentation: https://docs.wesense.earth
+
+#include <Arduino.h>
 // Topic format: wesense/v2/wifi/{country}/{subdivision}/{device_id}
 // Protobuf: v2.1 with BoardType, node_name, altitude support
 
-// Credentials are stored separately - copy credentials.h.example to credentials.h
-#include "credentials.h"
-#include "telnet_password_check.h"
-
-// === DEVICE IDENTITY ===
-const char* COUNTRY_CODE = "nz";                  // ISO 3166-1: nz, au, us, gb, de, fr, jp, etc.
-const char* SUBDIVISION_CODE = "auk";             // ISO 3166-2: auk, wgn, nsw, vic, ca, tx, etc.
-
-// Node naming: Map display shows NODE_NAME_PREFIX + "_" + DEVICE_LOCATION
-// Examples:
-//   PREFIX="Smith"  LOCATION="Garage"   →  "Smith_Garage"
-//   PREFIX="Home"   LOCATION="Bedroom2" →  "Home_Bedroom2"
-//   PREFIX=""       LOCATION="R2D2"     →  "R2D2" (custom name, no prefix)
-// Values loaded from credentials.h
-const char* NODE_NAME_PREFIX = NODE_PREFIX;       // Shared across all your devices (leave empty for custom names)
-const char* DEVICE_LOCATION = NODE_LOCATION;      // Unique per device - the only field you need to change!
-
-// Deployment type: 1 = INDOOR, 2 = OUTDOOR, 3 = MIXED (e.g., covered deck)
-// Value loaded from credentials.h
-const int DEPLOYMENT_TYPE = DEPLOYMENT;
-
-// === NODE INFO - Physical setup description for data analysis ===
-// Values loaded from credentials.h
-const char* NODE_INFO = NODE_INFO_TEXT;             // Physical setup description, max 64 chars
-const char* NODE_INFO_URL = NODE_INFO_URL_TEXT;     // URL to detailed setup documentation (optional, max 96 chars)
-
-// === CONNECTIVITY - Transport Control ===
-const bool ENABLE_WIFI = true;                    // WiFi for MQTT/NTP
-const bool ENABLE_MQTT = true;                    // Publish sensor data to MQTT
-const bool DISABLE_LORAWAN = true;               // Set true to disable LoRaWAN
-const bool WIFI_STOP_AFTER_TIME_SYNC = false;     // Stop WiFi after NTP sync (LoRaWAN-only mode)
-
-// === CONNECTIVITY - WiFi & MQTT ===
-// Credentials loaded from credentials.h (copy credentials.h.example to get started)
-const char* wifi_ssid = WIFI_SSID;
-const char* wifi_password = WIFI_PASSWORD;
-const char* mqtt_server = MQTT_SERVER;
-const int mqtt_port = MQTT_PORT;
-const char* mqtt_user = MQTT_USER;
-const char* mqtt_password = MQTT_PASSWORD;
-
-// === HARDWARE - Disable Individual Components (Compile-Time) ===
-// Set to true to completely exclude sensor code from the compiled binary.
-// Reduces flash usage and prevents any initialization attempts.
-// These are "master off switches" - the sensor code won't exist in the firmware.
-const bool DISABLE_TMP117 = false;                // Temperature only (highest precision ±0.1°C)
-const bool DISABLE_SHT4X = false;                 // Temperature/Humidity (high precision)
-                                                  // SHT4x model (SHT40 has known drift issues): detected from the serial number.
-                                                  // Only to force it, add #define SHT4X_VARIANT_OVERRIDE "SHT45" to credentials.h.
-const bool DISABLE_AHT20 = false;                 // Temperature/Humidity (backup)
-const bool DISABLE_SCD4X = false;                 // CO2 sensor (SCD40/SCD41)
-const bool DISABLE_SCD30 = false;                 // CO2 sensor (SCD30, older model)
-const bool DISABLE_CM1106C = false;               // CO2 sensor CM1106-C (I2C)
-const bool DISABLE_C8_CO2 = false;                // CO2 sensor CM1106-C (UART, legacy name "C8")
-const bool DISABLE_SGP41 = false;                 // VOC/NOx air quality
-const bool DISABLE_BMP280 = false;                // Barometric pressure
-const bool DISABLE_BMP390 = false;                // Barometric pressure (BMP390L, higher precision)
-const bool DISABLE_MS5611 = false;                // Barometric pressure (high precision altimeter)
-const bool NODE_ABOVE_3000M = false;              // Set true above 3000 m, where a genuine MS5611 reads under 700 hPa
-const bool DISABLE_BME680 = false;                // Pressure + gas resistance
-const bool DISABLE_PMS5003 = false;               // Particulate matter PM1/2.5/10
-const bool DISABLE_INA219 = false;                // DC power monitor
-const bool DISABLE_GPS = false;                   // GPS module
-const bool DISABLE_PMU = false;                   // Power management (T-Beam)
-const bool DISABLE_DISPLAY = false;               // OLED display
-
-// === HARDWARE - Disable Individual Readings (Runtime Switchable) ===
-// Use these to disable a specific reading from a sensor while keeping others.
-// Useful for faulty sensors - e.g., AHT20 temp reads high but humidity is OK.
-// These can be controlled via MQTT commands for live troubleshooting.
-const bool DISABLE_TMP117_TEMPERATURE = false;    // Disable temp reading from TMP117
-const bool DISABLE_SHT4X_TEMPERATURE = false;      // Disable temp reading from SHT4x
-const bool DISABLE_SHT4X_HUMIDITY = false;        // Disable humidity reading from SHT4x
-const bool DISABLE_AHT20_TEMPERATURE = false;     // Disable temp reading from AHT20
-const bool DISABLE_AHT20_HUMIDITY = false;        // Disable humidity reading from AHT20
-const bool DISABLE_SCD4X_TEMPERATURE = false;     // Disable temp reading from SCD4x (keep CO2)
-const bool DISABLE_SCD4X_HUMIDITY = false;        // Disable humidity reading from SCD4x (keep CO2)
-const bool DISABLE_SCD30_TEMPERATURE = true;      // Disable temp reading from SCD30 (keep CO2): read 2 C high in testing
-const bool DISABLE_SCD30_HUMIDITY = true;         // Disable humidity reading from SCD30 (keep CO2): RH reads low when temp reads high
-const bool DISABLE_BME680_TEMPERATURE = false;    // Disable temp reading from BME680
-const bool DISABLE_BME680_HUMIDITY = false;       // Disable humidity reading from BME680
-const bool DISABLE_BMP280_TEMPERATURE = false;    // Disable temp reading from BMP280 (keep pressure)
-const bool DISABLE_BMP390_TEMPERATURE = false;    // Disable temp reading from BMP390 (keep pressure)
-const bool DISABLE_MS5611_TEMPERATURE = true;     // Disable temp reading from MS5611 (keep pressure)
-// CO2-only sensors (single reading type)
-const bool DISABLE_CM1106C_CO2 = false;           // Disable CO2 reading from CM1106-C I2C
-const bool DISABLE_C8_CO2_CO2 = false;            // Disable CO2 reading from CM1106-C UART
+// Everything an owner changes (WiFi, location, sensors and so on) is a setting stored on the
+// board and entered over USB: see config.h. What remains here is the same for every board.
+#include "config.h"
 
 // === TIMING - Transmission Intervals ===
 const unsigned long MQTT_PUBLISH_INTERVAL_MS = 300000;    // 5 min - WiFi/MQTT publish
@@ -101,52 +19,21 @@ const unsigned long LORAWAN_TX_INTERVAL_MS = 300000;      // 5 min - LoRaWAN tra
 // Deep sleep is for battery-powered LoRaWAN Class A deployments.
 // Device sleeps between transmissions, waking only to read sensors and TX.
 // IMPORTANT: SGP41 VOC/NOx and BME680 gas readings are auto-disabled (incompatible).
-const bool ENABLE_DEEP_SLEEP = false;                     // Enable deep sleep (requires LoRaWAN, no active WiFi)
 const unsigned long SENSOR_WARMUP_MS = 10000;             // 10s base warmup (for SCD4x CO2)
 const unsigned long PM_SENSOR_WARMUP_MS = 30000;          // 30s extended warmup if PM sensor detected
 const unsigned long POST_TX_DELAY_MS = 100;               // Brief delay after TX before sleep
 
-// === LORAWAN - TTN Credentials ===
-// Get these from The Things Network Console (MSB format)
-// Credentials loaded from credentials.h
-static const uint8_t PROGMEM USER_APPEUI[8] = LORAWAN_APPEUI;
-static const uint8_t PROGMEM USER_DEVEUI[8] = LORAWAN_DEVEUI;
-static const uint8_t PROGMEM USER_APPKEY[16] = LORAWAN_APPKEY;
-
-// === LORAWAN - Region (auto-detected from COUNTRY_CODE, or set manually) ===
-#define AUTO_DETECT_REGION true
-// Manual override (uncomment ONE if AUTO_DETECT_REGION is false):
-// #define LORAWAN_REGION_AU915  // Australia, New Zealand
-// #define LORAWAN_REGION_EU868  // Europe
-// #define LORAWAN_REGION_US915  // United States, Canada
-
-// === LOCATION - GPS & Fixed Position ===
+// === LOCATION ===
 const bool INCLUDE_LOCATION_IN_MQTT = true;       // Include location in MQTT payload
-const bool PREFER_GPS_TIME = false;               // true for off-grid (GPS time vs NTP)
-
-// Fixed location for stationary deployments (used when GPS unavailable/disabled)
-// Set all to 0.0 to disable fixed location and rely on GPS only
-// Values loaded from credentials.h
-const float FIXED_LATITUDE = FIXED_LAT;           // Latitude in decimal degrees
-const float FIXED_LONGITUDE = FIXED_LON;          // Longitude in decimal degrees
-const float FIXED_ALTITUDE = FIXED_ALT;           // Altitude in meters above sea level
-
-// Location privacy for published coordinates:
-//   GPS_PRIVACY_OBFUSCATED - on, rounded to about 100 m (default)
-//   GPS_PRIVACY_REDUCED    - on, rounded to about 1 km
-//   GPS_PRIVACY_OFF        - disabled, publishes the accurate position
 #include "location_privacy.h"
 #include "battery_adc.h"
 #include "sht4x_variant.h"
 #include "median_read.h"
 #include "sensor_health.h"
-const GpsPrivacyMode GPS_PRIVACY_MODE = GPS_PRIVACY_OBFUSCATED;
 
 // === TIME - NTP Configuration ===
 const char* ntp_server = "pool.ntp.org";
 const char* ntp_server2 = "time.nist.gov";
-const long gmt_offset_sec = GMT_OFFSET_SEC;       // Timezone offset from credentials.h
-const int daylight_offset_sec = DAYLIGHT_OFFSET_SEC; // DST offset from credentials.h
 
 // === CO2 SENSOR CALIBRATION ===
 // ASC/ABC assume access to ~400ppm fresh air. Disable for urban/indoor deployments!
@@ -170,68 +57,13 @@ const unsigned long LED_SLOW_BLINK_INTERVAL_MS = 5000;   // Slow blink interval 
 const unsigned long LED_FAST_BLINK_INTERVAL_MS = 500;    // Fast blink interval (connecting/error)
 
 // === REMOTE ACCESS - Network Serial Monitor ===
-const bool ENABLE_SECURE_TELNET = true;           // Enable telnet debugging
 const int TELNET_PORT = 2323;                     // Telnet port (non-standard for security)
-const char* TELNET_PASSWORD = TELNET_PASS;        // From credentials.h
-const char* ALLOWED_TELNET_IP = TELNET_ALLOWED_IP; // From credentials.h
-// The build fails if TELNET_PASS is empty or still the placeholder while telnet is enabled.
-REQUIRE_TELNET_PASSWORD(ENABLE_SECURE_TELNET, TELNET_PASS);
-
 // === REMOTE LOGGING - Syslog Server ===
-const bool ENABLE_SYSLOG = true;                 // Enable UDP syslog logging
-const char* SYSLOG_SERVER = SYSLOG_HOST;          // From credentials.h
-const int SYSLOG_PORT = SYSLOG_UDP_PORT;          // From credentials.h
 const bool SYSLOG_INCLUDE_HEAP = true;            // Include heap info in periodic logs
 
 // ==========================================================
 // ADVANCED SETTINGS (most users won't need to change these)
 // ==========================================================
-
-// --- LoRaWAN Region Auto-Detection ---
-#if AUTO_DETECT_REGION
-  // Auto-detect region based on COUNTRY_CODE (ISO 3166-1 alpha-2)
-  #if defined(COUNTRY_CODE)
-    #if (strcmp(COUNTRY_CODE, "au") == 0) || (strcmp(COUNTRY_CODE, "nz") == 0)
-      #define LORAWAN_REGION_AU915 // Australia/New Zealand
-    #elif (strcmp(COUNTRY_CODE, "us") == 0) || (strcmp(COUNTRY_CODE, "ca") == 0)
-      #define LORAWAN_REGION_US915 // United States/Canada
-    #elif (strcmp(COUNTRY_CODE, "gb") == 0) || (strcmp(COUNTRY_CODE, "de") == 0) || (strcmp(COUNTRY_CODE, "fr") == 0) || (strcmp(COUNTRY_CODE, "nl") == 0) || (strcmp(COUNTRY_CODE, "it") == 0) || (strcmp(COUNTRY_CODE, "es") == 0)
-      #define LORAWAN_REGION_EU868 // Europe
-    #elif (strcmp(COUNTRY_CODE, "jp") == 0) || (strcmp(COUNTRY_CODE, "sg") == 0) || (strcmp(COUNTRY_CODE, "th") == 0) || (strcmp(COUNTRY_CODE, "my") == 0)
-      #define LORAWAN_REGION_AS923 // Asia Pacific
-    #elif (strcmp(COUNTRY_CODE, "in") == 0)
-      #define LORAWAN_REGION_IN865 // India
-    #elif (strcmp(COUNTRY_CODE, "kr") == 0)
-      #define LORAWAN_REGION_KR920 // South Korea
-    #elif (strcmp(COUNTRY_CODE, "cn") == 0)
-      #define LORAWAN_REGION_CN470 // China
-    #else
-      #define LORAWAN_REGION_AU915 // Default fallback
-      #warning "Unknown COUNTRY_CODE, defaulting to AU915. Please check your country code setting."
-    #endif
-  #else
-    #define LORAWAN_REGION_AU915 // Default if no COUNTRY_CODE specified
-    #warning "AUTO_DETECT_REGION enabled but no COUNTRY_CODE specified, defaulting to AU915."
-  #endif
-#endif
-
-// Validation: Ensure exactly one region is defined
-#ifndef LORAWAN_REGION_AU915
-  #ifndef LORAWAN_REGION_EU868
-    #ifndef LORAWAN_REGION_US915
-      #ifndef LORAWAN_REGION_AS923
-        #ifndef LORAWAN_REGION_IN865
-          #ifndef LORAWAN_REGION_KR920
-            #ifndef LORAWAN_REGION_CN470
-              #define LORAWAN_REGION_AU915 // Ultimate fallback
-              #warning "No LoRaWAN region defined! Defaulting to AU915."
-            #endif
-          #endif
-        #endif
-      #endif
-    #endif
-  #endif
-#endif
 
 // --- I2C Sensor Addresses ---
 const uint8_t SCD4X_I2C_ADDRESS = 0x62;
@@ -287,25 +119,6 @@ const unsigned long BUTTON_DEBOUNCE_MS = 50; // Button debounce time
 // --- INA219 Configuration ---
 const uint8_t INA219_I2C_ADDRESS = 0x40; // Default INA219 address (0x40-0x4F depending on A0/A1 pins)
 // Board specs: Bus Voltage 0-26V, Max Current 3.2A, VCC/Logic 3-5V
-
-// --- Battery Monitoring ---
-// Off unless credentials.h says BATTERY_MONITORING 1: a board with no battery still reads a voltage
-// here (the USB charger's output), and that must not be reported as a battery.
-// When on: the board's PMU, or else its battery sense pin (board_config.h).
-// Over-the-air updates, off unless credentials.h says OTA_ENABLED 1. See OTA.md.
-#ifndef OTA_ENABLED
-#define OTA_ENABLED 0
-#endif
-
-#ifndef BATTERY_MONITORING
-#define BATTERY_MONITORING 0
-#endif
-// Custom builds: the GPIO of a 2:1 divider across
-// a single lithium cell. -1 = use the board's, if it has one.
-const int BATTERY_ADC_PIN = -1;
-
-// --- Board Detection Override ---
-const bool FORCE_TBEAM_T3_S3_V12 = false;  // Force T-Beam T3 S3 detection
 
 // --- Telnet Timeouts ---
 const unsigned long TELNET_MAX_CONNECTION_TIME_MS = 86400000;  // 24 hours max
@@ -365,12 +178,8 @@ const unsigned long MIN_CALIBRATION_AGE_TO_PROTECT = 3600; // Protect calibratio
 #include <WiFiServer.h>   // For secure telnet monitor
 #include <WiFiUdp.h>      // For syslog client
 #include <PubSubClient.h>
-#ifdef MQTT_USE_TLS
-  #if MQTT_USE_TLS
-    #include <WiFiClientSecure.h>
-    #include "ca_cert.h"
-  #endif
-#endif
+#include <WiFiClientSecure.h>
+#include "ca_cert.h"
 #include <time.h>
 #include <Preferences.h>  // For calibration state persistence
 #include <EEPROM.h>       // For emergency calibration backup
@@ -461,6 +270,13 @@ void handleLEDCommand(const String& action, const String& payload);
 void handleConfigCommand(const String& action, const String& payload);
 void handleDisplayCommand(const String& action, const String& payload);
 void handleSystemRestart(const String& payload);
+bool isWakeFromDeepSleep();
+bool restoreLoRaWANSession();
+uint32_t readAllSensors();
+bool isDeepSleepValid();
+unsigned long calculateSleepDuration(unsigned long awakeTimeMs);
+void enterDeepSleep(unsigned long sleepDurationMs);
+String getSanitizedHostname();
 void otaRequest(const String& payload);
 void handleSystemStatus(const String& payload);
 void handleFactoryReset(const String& payload);
@@ -1153,24 +969,20 @@ public:
 // LORAWAN DEFINITIONS & RADIO OBJECTS
 // ==========================
 
-// LoRaWAN region configuration
-#if defined(LORAWAN_REGION_AU915)
-    #define LORAWAN_REGION_NAME "AU915"
-#elif defined(LORAWAN_REGION_EU868)
-    #define LORAWAN_REGION_NAME "EU868"
-#elif defined(LORAWAN_REGION_US915)
-    #define LORAWAN_REGION_NAME "US915"
-#elif defined(LORAWAN_REGION_AS923)
-    #define LORAWAN_REGION_NAME "AS923"
-#elif defined(LORAWAN_REGION_IN865)
-    #define LORAWAN_REGION_NAME "IN865"
-#elif defined(LORAWAN_REGION_KR920)
-    #define LORAWAN_REGION_NAME "KR920"
-#elif defined(LORAWAN_REGION_CN470)
-    #define LORAWAN_REGION_NAME "CN470"
-#else
-    #define LORAWAN_REGION_NAME "AU915 (Auto-detected)"
-#endif
+// The band for the region setting, or NULL if it is not one we know. US915 and AU915 use
+// sub-band 2, as The Things Network does.
+static const LoRaWANBand_t* loraBand(uint8_t& subBand) {
+  static const struct { const char* name; const LoRaWANBand_t* band; uint8_t subBand; } BANDS[] = {
+    {"AU915", &AU915, 2}, {"US915", &US915, 2}, {"EU868", &EU868, 0}, {"AS923", &AS923, 0},
+    {"IN865", &IN865, 0}, {"KR920", &KR920, 0}, {"CN470", &CN470, 0}};
+  for (const auto& b : BANDS) {
+    if (!strcmp(LORA_REGION, b.name)) {
+      subBand = b.subBand;
+      return b.band;
+    }
+  }
+  return nullptr;
+}
 
 // RadioLib radio object pointers (will be initialized based on board type)
 SX1262* radio_sx1262 = nullptr;
@@ -1297,7 +1109,7 @@ struct {
 
 void initializeLoRaWAN() {
   Serial.println(F("----------------------------------"));
-  Serial.print(F("Initialising LoRaWAN for region: ")); Serial.println(LORAWAN_REGION_NAME);
+  Serial.print(F("Initialising LoRaWAN for region: ")); Serial.println(LORA_REGION);
   Serial.flush();
 
   // Initialise SPI for LoRa
@@ -1333,21 +1145,13 @@ void initializeLoRaWAN() {
       return;
     }
     
-    // Create LoRaWAN node with SX1262
-    // TTN uses FSB2 (sub-band 2, channels 8-15) for AU915 and US915
-    #if defined(LORAWAN_REGION_EU868)
-      node = new LoRaWANNode(radio_sx1262, &EU868);
-      Serial.println(F("LoRaWAN: Region EU868 configured"));
-    #elif defined(LORAWAN_REGION_US915)
-      node = new LoRaWANNode(radio_sx1262, &US915, 2);  // FSB2 for TTN
-      Serial.println(F("LoRaWAN: Region US915 configured with FSB2 (TTN)"));
-    #elif defined(LORAWAN_REGION_AS923)
-      node = new LoRaWANNode(radio_sx1262, &AS923);
-      Serial.println(F("LoRaWAN: Region AS923 configured"));
-    #else
-      node = new LoRaWANNode(radio_sx1262, &AU915, 2);  // FSB2 for TTN
-      Serial.println(F("LoRaWAN: Region AU915 configured with FSB2 (TTN)"));
-    #endif
+    uint8_t subBand = 0;
+    const LoRaWANBand_t* band = loraBand(subBand);
+    if (!band) {
+      Serial.println(F("LoRaWAN: set lora_region to AU915, US915, EU868, AS923, IN865, KR920 or CN470"));
+      return;
+    }
+    node = new LoRaWANNode(radio_sx1262, band, subBand);
   #else
     // Other ESP32 boards use SX1276
     Serial.println(F("LoRaWAN: Initialising SX1276 radio..."));
@@ -1361,27 +1165,19 @@ void initializeLoRaWAN() {
       return;
     }
     
-    // Create LoRaWAN node with SX1276
-    // TTN uses FSB2 (sub-band 2, channels 8-15) for AU915 and US915
-    #if defined(LORAWAN_REGION_EU868)
-      node = new LoRaWANNode(radio_sx1276, &EU868);
-      Serial.println(F("LoRaWAN: Region EU868 configured"));
-    #elif defined(LORAWAN_REGION_US915)
-      node = new LoRaWANNode(radio_sx1276, &US915, 2);  // FSB2 for TTN
-      Serial.println(F("LoRaWAN: Region US915 configured with FSB2 (TTN)"));
-    #elif defined(LORAWAN_REGION_AS923)
-      node = new LoRaWANNode(radio_sx1276, &AS923);
-      Serial.println(F("LoRaWAN: Region AS923 configured"));
-    #else
-      node = new LoRaWANNode(radio_sx1276, &AU915, 2);  // FSB2 for TTN
-      Serial.println(F("LoRaWAN: Region AU915 configured with FSB2 (TTN)"));
-    #endif
+    uint8_t subBand = 0;
+    const LoRaWANBand_t* band = loraBand(subBand);
+    if (!band) {
+      Serial.println(F("LoRaWAN: set lora_region to AU915, US915, EU868, AS923, IN865, KR920 or CN470"));
+      return;
+    }
+    node = new LoRaWANNode(radio_sx1276, band, subBand);
   #endif
 
   Serial.println(F("LoRaWAN: Starting OTAA join..."));
   Serial.flush();
 
-  // Copy credentials from PROGMEM and convert to uint64_t
+  // Convert the TTN keys
   uint8_t joinEUIBuff[8], devEUIBuff[8], appKey[16], nwkKey[16];
   memcpy_P(joinEUIBuff, USER_APPEUI, 8);
   memcpy_P(devEUIBuff, USER_DEVEUI, 8);
@@ -2366,20 +2162,11 @@ char mqttClientID[64];       // Increased size accordingly
 char deviceTopicPrefix[96];  // Increased size for longer topic structure
 
 // --- MQTT Client & WiFi Client ---
-// TLS support: when MQTT_USE_TLS is true (set in credentials.h), the firmware
-// uses WiFiClientSecure with the ISRG Root X1 CA cert to verify the MQTT server.
-// This enables MQTTS (port 8883) with Let's Encrypt certificates.
-// When false, uses plain WiFiClient on port 1883.
-#ifdef MQTT_USE_TLS
-  #if MQTT_USE_TLS
-    WiFiClientSecure espClient;
-  #else
-    WiFiClient espClient;
-  #endif
-#else
-  WiFiClient espClient;
-#endif
-PubSubClient client(espClient);
+// With mqtt_tls on, the server is verified against the ISRG Root X1 CA (Let's Encrypt).
+WiFiClientSecure secureClient;
+WiFiClient plainClient;
+static inline WiFiClient& mqttSocket() { if (mqtt_tls) return secureClient; return plainClient; }
+PubSubClient client;
 
 // --- GPS Serial ---
 HardwareSerial GPSSerial(1); // UART1 for GPS
@@ -4749,7 +4536,7 @@ void onWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
 
 void setup_wifi() {
   if (!ENABLE_WIFI) {
-    Serial.println("WiFi: Disabled by configuration (ENABLE_WIFI = false)");
+    Serial.println("WiFi: Disabled by configuration (wifi_on=0)");
     wifiConnected = false;
     return;
   }
@@ -4941,7 +4728,7 @@ void reconnect() {
   if (mqttConsecutiveFailures >= MQTT_FAILURES_BEFORE_SOCKET_RESET) {
     Serial.println("MQTT: Too many failures, resetting socket...");
     syslog.warning("MQTT socket reset after " + String(mqttConsecutiveFailures) + " failures");
-    espClient.stop();  // Force close the underlying TCP socket
+    mqttSocket().stop();  // Force close the underlying TCP socket
     delay(100);        // Allow lwIP to clean up
     mqttConsecutiveFailures = 0;  // Reset counter
   }
@@ -4988,16 +4775,12 @@ void reconnect() {
   // For TLS: connect using hostname (not resolved IP) so the TLS handshake
   // sends the correct SNI and verifies the cert against the domain name.
   // For plain MQTT: use resolved IP to avoid double DNS lookup.
-  #ifdef MQTT_USE_TLS
-    #if MQTT_USE_TLS
-      client.setServer(mqtt_server, mqtt_port);
-      espClient.setHandshakeTimeout(10);  // 10 seconds for TLS handshake
-    #else
-      client.setServer(mqttIP, mqtt_port);
-    #endif
-  #else
+  if (mqtt_tls) {
+    client.setServer(mqtt_server, mqtt_port);
+    secureClient.setHandshakeTimeout(10);  // 10 seconds for TLS handshake
+  } else {
     client.setServer(mqttIP, mqtt_port);
-  #endif
+  }
 
   // ESP32-C3 fix: yield to allow any pending lwIP operations to complete
   // Prevents TCPIP core lock assertion failure on single-core chips
@@ -7671,30 +7454,27 @@ static void initSht4x() {
         if (ENABLE_DEBUG_OUTPUT) {
           Serial.printf("  Serial: %lu (0x%08lX), upper=0x%04X\n", sht4xSerial, sht4xSerial, upperWord);
         }
-#ifdef SHT4X_VARIANT_OVERRIDE
-        sht4xDetectedVariant = SHT4X_VARIANT_OVERRIDE;
-        Serial.printf("  Variant forced to %s by SHT4X_VARIANT_OVERRIDE\n", SHT4X_VARIANT_OVERRIDE);
-        if (detected && strcmp(detected, SHT4X_VARIANT_OVERRIDE) != 0) {
-          Serial.printf("  WARNING: the serial number says %s\n", detected);
-        }
-#else
-        if (detected) {
+        if (SHT4X_FORCE[0]) {
+          sht4xDetectedVariant = SHT4X_FORCE;
+          Serial.printf("  Variant set to %s by sht4x_model\n", SHT4X_FORCE);
+          if (detected && strcmp(detected, SHT4X_FORCE) != 0) {
+            Serial.printf("  WARNING: the serial number says %s\n", detected);
+          }
+        } else if (detected) {
           sht4xDetectedVariant = detected;
           Serial.printf("  Variant detected from serial number: %s\n", detected);
         } else {
           sht4xDetectedVariant = "SHT4x";
           Serial.printf("  Variant unknown: serial prefix 0x%04X is not in sht4x_variant.h. Reporting it as SHT4x; "
-                        "add the serial to SHT4X_SERIALS.md and sht4x_variant.h, or set SHT4X_VARIANT_OVERRIDE in credentials.h.\n", upperWord);
+                        "add the serial to SHT4X_SERIALS.md and sht4x_variant.h, or set sht4x_model.\n", upperWord);
         }
-#endif
       } else {
-#ifdef SHT4X_VARIANT_OVERRIDE
-        sht4xDetectedVariant = SHT4X_VARIANT_OVERRIDE;
-        Serial.printf("  Could not read serial number (error: %d); variant forced to %s by SHT4X_VARIANT_OVERRIDE\n", serialError, SHT4X_VARIANT_OVERRIDE);
-#else
-        sht4xDetectedVariant = "SHT4x";
-        Serial.printf("  Could not read serial number (error: %d), so the variant is unknown. Reporting it as SHT4x.\n", serialError);
-#endif
+        if (SHT4X_FORCE[0]) {
+          sht4xDetectedVariant = SHT4X_FORCE;
+        } else {
+          sht4xDetectedVariant = "SHT4x";
+        }
+        Serial.printf("  Could not read serial number (error: %d); reporting it as %s.\n", serialError, sht4xDetectedVariant);
       }
 
       // Initialize calibration method tracking
@@ -7955,6 +7735,8 @@ void setup() {
   // Initialize Serial with timeout to prevent hanging on standalone power
   Serial.begin(115200);
   otaBegin();   // early: a new image that hangs in setup() must still roll back
+  settingsLoad();
+  if (!TELNET_PASSWORD[0]) ENABLE_SECURE_TELNET = false;   // never open without a password
   
   #ifdef CONFIG_IDF_TARGET_ESP32C3
     // ESP32-C3: Uses native USB-CDC, wait briefly but don't hang
@@ -7974,6 +7756,7 @@ void setup() {
   #endif
   
   delay(500);
+  settingsWaitUntilComplete();
   
   #ifdef CONFIG_IDF_TARGET_ESP32C3
     // ESP32-C3 specific: Force USB-CDC to be ready
@@ -8034,8 +7817,8 @@ void setup() {
     
     // Show disable status first if disabled
     if (DISABLE_LORAWAN) {
-      Serial.println("STATUS: DISABLED BY CONFIGURATION (DISABLE_LORAWAN = true)");
-      Serial.println("Action: Set DISABLE_LORAWAN = false to enable (may cause crashes)");
+      Serial.println("STATUS: DISABLED BY CONFIGURATION (lorawan_off=1)");
+      Serial.println("Action: Set lorawan_off=0 to enable (may cause crashes)");
       Serial.println("========================================\n");
       // Skip the rest of the LoRaWAN debug info, but continue with setup
     } else {
@@ -8057,30 +7840,9 @@ void setup() {
     Serial.print("Country Code: "); Serial.println(COUNTRY_CODE);
     Serial.print("Subdivision: "); Serial.println(SUBDIVISION_CODE);
 
-    #if AUTO_DETECT_REGION
-      Serial.println("Region Detection: AUTO (based on country code)");
-    #else
-      Serial.println("Region Detection: MANUAL (user-specified)");
-    #endif
     
-    Serial.print("LoRaWAN Region: "); Serial.println(LORAWAN_REGION_NAME);
+    Serial.print("LoRaWAN Region: "); Serial.println(LORA_REGION);
     
-    // Frequency band information
-    #if defined(LORAWAN_REGION_AU915)
-      Serial.println("Frequency Band: 915-928 MHz (AU915 - Australia/New Zealand)");
-    #elif defined(LORAWAN_REGION_EU868)
-      Serial.println("Frequency Band: 863-870 MHz (EU868 - Europe)");
-    #elif defined(LORAWAN_REGION_US915)
-      Serial.println("Frequency Band: 902-928 MHz (US915 - United States/Canada)");
-    #elif defined(LORAWAN_REGION_AS923)
-      Serial.println("Frequency Band: 915-928 MHz (AS923 - Asia Pacific)");
-    #elif defined(LORAWAN_REGION_IN865)
-      Serial.println("Frequency Band: 865-867 MHz (IN865 - India)");
-    #elif defined(LORAWAN_REGION_KR920)
-      Serial.println("Frequency Band: 920-923 MHz (KR920 - South Korea)");
-    #elif defined(LORAWAN_REGION_CN470)
-      Serial.println("Frequency Band: 470-510 MHz (CN470 - China)");
-    #endif
     
     // Pin configuration
     Serial.println("LoRa Pin Configuration:");
@@ -8122,15 +7884,15 @@ void setup() {
     // Check if using default/placeholder credentials
     bool usingDefaultCredentials = true;
     for (int i = 0; i < 8; i++) {
-      if (USER_APPEUI[i] != 0x00 || USER_DEVEUI[i] != 0x9C) {
+      if (USER_DEVEUI[i] != 0x00) {
         usingDefaultCredentials = false;
         break;
       }
     }
     
     if (usingDefaultCredentials) {
-      Serial.println("   Status: WARNING - USING PLACEHOLDER CREDENTIALS");
-      Serial.println("   Action: Update USER_APPEUI, USER_DEVEUI, USER_APPKEY for TTN");
+      Serial.println("   Status: WARNING - no DevEUI set");
+      Serial.println("   Action: set app_eui, dev_eui and app_key from your TTN console");
     } else {
       Serial.println("   Status: Custom credentials configured");
     }
@@ -8256,7 +8018,7 @@ void setup() {
 
   // Battery monitoring method, chosen once
   if (!BATTERY_MONITORING) {
-    Serial.println("Battery monitoring: off (add #define BATTERY_MONITORING 1 to credentials.h for a node with a battery)");
+    Serial.println("Battery monitoring: off (set battery=1 for a node with a battery)");
   } else if (!DISABLE_PMU && HAS_PMU()) {
     Serial.println(pmuAvailable ? "Battery monitoring: PMU"
                                 : "Battery monitoring: none - this board's PMU failed to initialise");
@@ -9193,7 +8955,7 @@ void setup() {
     }
 
     // Initialize syslog client for remote logging (always init, can enable via MQTT)
-    syslog.begin(SYSLOG_SERVER, SYSLOG_PORT, getSanitizedHostname().c_str(), "wesense");
+    if (SYSLOG_SERVER[0]) syslog.begin(SYSLOG_SERVER, SYSLOG_PORT, getSanitizedHostname().c_str(), "wesense");
     if (ENABLE_SYSLOG) {
       Serial.print("Syslog: Enabled, logging to ");
       Serial.print(SYSLOG_SERVER);
@@ -9204,15 +8966,13 @@ void setup() {
     if (ENABLE_MQTT) {
       updateBootStatus("Setting up MQTT...");
       // ESP32-C3 fix: Set longer socket timeout for single-core stability
-      espClient.setTimeout(10);  // 10 seconds (default is often too short for C3)
+      mqttSocket().setTimeout(10);  // 10 seconds (default is often too short for C3)
 
-      // Configure TLS if enabled
-      #ifdef MQTT_USE_TLS
-        #if MQTT_USE_TLS
-          espClient.setCACert(ISRG_ROOT_X1_CA);
-          Serial.println("MQTT: TLS enabled (ISRG Root X1 CA, valid until 2035)");
-        #endif
-      #endif
+      if (mqtt_tls) {
+        secureClient.setCACert(ISRG_ROOT_X1_CA);
+        Serial.println("MQTT: TLS enabled (ISRG Root X1 CA, valid until 2035)");
+      }
+      client.setClient(mqttSocket());
 
       client.setServer(mqtt_server, mqtt_port);
       client.setKeepAlive(60);   // 60 seconds keepalive (default 15s too aggressive for sensor reading delays)
@@ -9220,7 +8980,7 @@ void setup() {
       Serial.print("MQTT: Enabled, server="); Serial.print(mqtt_server);
       Serial.print(":"); Serial.println(mqtt_port);
     } else {
-      Serial.println("MQTT: Disabled by configuration (ENABLE_MQTT = false)");
+      Serial.println("MQTT: Disabled by configuration (mqtt_on=0)");
     }
   }
   Serial.println("================================\n");
@@ -9243,8 +9003,8 @@ void setup() {
   } else if (!HAS_LORA()) {
     Serial.println(F("LoRaWAN: Disabled (no LoRa hardware detected)"));
   } else if (DISABLE_LORAWAN) {
-    Serial.println(F("LoRaWAN: Disabled by configuration (DISABLE_LORAWAN = true)"));
-    Serial.println(F("LoRaWAN: Set DISABLE_LORAWAN = false to enable (may cause crashes on ESP32-S3)"));
+    Serial.println(F("LoRaWAN: Disabled by configuration (lorawan_off=1)"));
+    Serial.println(F("LoRaWAN: Set lorawan_off=0 to enable (may cause crashes on ESP32-S3)"));
   }
   Serial.println("====================================\n");
 
@@ -9848,23 +9608,7 @@ void updateDisplay() {
         display->println();
 
         // Region and TX count on same line
-        #if defined(LORAWAN_REGION_AU915)
-          display->print("AU915");
-        #elif defined(LORAWAN_REGION_EU868)
-          display->print("EU868");
-        #elif defined(LORAWAN_REGION_US915)
-          display->print("US915");
-        #elif defined(LORAWAN_REGION_AS923)
-          display->print("AS923");
-        #elif defined(LORAWAN_REGION_IN865)
-          display->print("IN865");
-        #elif defined(LORAWAN_REGION_KR920)
-          display->print("KR920");
-        #elif defined(LORAWAN_REGION_CN470)
-          display->print("CN470");
-        #else
-          display->print("???");
-        #endif
+        display->print(LORA_REGION);
 
         if (lorawan_tx_count > 0) {
           int successRate = (lorawan_tx_success * 100) / lorawan_tx_count;
@@ -10574,6 +10318,7 @@ uint32_t readAllSensors() {
 void loop() {
   esp_task_wdt_reset();
   otaLoop();
+  settingsSerial();
 
   // MQTT publish timer (only used when LoRaWAN is disabled)
   // When LoRaWAN is enabled, MQTT publishes happen during LoRaWAN's sensor read cycle

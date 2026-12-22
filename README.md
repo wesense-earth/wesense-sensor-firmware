@@ -24,7 +24,7 @@ Drop in any supported ESP32 board with any combination of supported sensors and 
 When two sensors measure the same thing (say, an SHT4x and an AHT20 both reporting temperature), the firmware always publishes the more accurate one. Cheap sensors act as automatic backups for premium ones without spamming the network with duplicates.
 
 ### Two transports, one configuration
-Same firmware, same `.ino` file: enable WiFi/MQTT for indoor or networked deployments, or LoRaWAN for off-grid. A compact V2 protobuf payload packs all sensors into a single uplink — even on AU915's tightest data rates.
+The same firmware image does both: enable WiFi/MQTT for indoor or networked deployments, or LoRaWAN for off-grid. A compact V2 protobuf payload packs all sensors into a single uplink — even on AU915's tightest data rates.
 
 ### Honest calibration
 Sensors that need to settle (SCD4x CO2 needs 7 days of auto-calibration; SGP41 VOC index needs 12 hours; BME680 baselines over 2 days) are tracked individually. The firmware suppresses unreliable readings during warmup and surfaces calibration state — so you never publish data your sensor isn't confident about. Calibration state survives reboots.
@@ -72,20 +72,38 @@ Every reading carries an Ed25519 signature and a public key. The data is yours, 
 
 ## Getting started
 
-Pick a supported board, wire up whatever sensors you have, flash the firmware, and go. Full walkthroughs live on the docs site:
+1. Connect the board to a computer by USB.
+2. Open the **[web flasher](https://wesense-earth.github.io/wesense-sensor-firmware/)** in Chrome or Edge and press **Install firmware**.
+3. Fill in the settings form (country, location, WiFi) and save.
+
+There is nothing to compile, and no password is built into any image. The images are also on the [releases page](https://github.com/wesense-earth/wesense-sensor-firmware/releases) for other flashing tools.
 
 - 🚀 **[Quick Start](https://docs.wesense.earth/getting-started/quick-start)** — start here
 - 🔧 **[Build a WeSense Node](https://docs.wesense.earth/getting-started/build-wesense-node)** — hardware assembly and wiring
 - 🛒 **[Recommended Sensors](https://docs.wesense.earth/getting-started/recommended-sensors)** — what to buy
-- ⚡ **[Firmware Setup](https://docs.wesense.earth/getting-started/firmware-setup)** — Arduino IDE, libraries, flashing
-- ⚙️ **[Firmware Configuration](https://docs.wesense.earth/getting-started/firmware-configuration)** — credentials, sensors, transport
+- ⚡ **[Firmware Setup](https://docs.wesense.earth/getting-started/firmware-setup)** — flashing, or building from source
+- ⚙️ **[Firmware Configuration](https://docs.wesense.earth/getting-started/firmware-configuration)** — every setting
+- 🔄 **[Firmware Updates](https://docs.wesense.earth/getting-started/firmware-update)** — over the air or by USB
 - 📡 **[Managing Your Sensor](https://docs.wesense.earth/getting-started/managing-your-sensor)** — MQTT commands, calibration, remote control
 - 🧰 **[Board Configurations](https://docs.wesense.earth/hardware/board-configurations)** — per-board pin maps
 - 🏠 **[Home Assistant Integration](https://docs.wesense.earth/getting-started/home-assistant)** — auto-discovery setup
 
-## Updating without a USB cable
+## Updates
 
-Signed updates over the local network or from your own web server, with automatic rollback: see [OTA.md](OTA.md).
+Boards never update unless their owner turns it on. See [Firmware Updates](https://docs.wesense.earth/getting-started/firmware-update).
+
+## Building from source
+
+The project uses [PlatformIO](https://platformio.org/) with every library pinned to an exact version in `platformio.ini`.
+
+```bash
+pio run -e esp32c6              # build: esp32, esp32s3, esp32c3 or esp32c6
+pio run -e esp32c6 -t upload    # build and flash over USB
+pio device monitor              # serial output
+for t in tests/*.sh; do "$t"; done   # tests that run on the computer
+```
+
+`.zed/tasks.json` offers the same commands in the [Zed](https://zed.dev/) editor, including one that generates the file its autocomplete needs. Releasing, signing and pushing builds to your own boards are described in [UPDATES.md](UPDATES.md).
 
 ## Contributing
 

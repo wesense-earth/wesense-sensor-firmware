@@ -69,7 +69,8 @@ struct BoardConfig {
 };
 
 // Forward declaration for user override
-extern const bool FORCE_TBEAM_T3_S3_V12;
+extern bool FORCE_TBEAM_T3_S3_V12;
+extern bool BOARD_IS_BEETLE_C6;
 
 // Board detection function
 BoardType detectBoard() {
@@ -82,12 +83,8 @@ BoardType detectBoard() {
     #endif
     // Method 1: Check for ESP32-C6 compile target
 #ifdef CONFIG_IDF_TARGET_ESP32C6
-    // Only the Arduino board selection can tell a Beetle from any other C6
-  #ifdef ARDUINO_DFROBOT_BEETLE_ESP32C6
-    return BOARD_ESP32_C6_BEETLE;
-  #else
-    return BOARD_ESP32_C6_GENERIC;
-  #endif
+    // Nothing on the board tells a Beetle from any other C6, so it is a setting (beetle_c6)
+    return BOARD_IS_BEETLE_C6 ? BOARD_ESP32_C6_BEETLE : BOARD_ESP32_C6_GENERIC;
 #endif
 
     // Method 2: Check for ESP32-C3 compile target

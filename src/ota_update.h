@@ -1,53 +1,45 @@
-// Over-the-air updates: push (ArduinoOTA, same network) and pull (HTTPS, told over MQTT).
-// Both accept only firmware signed with your key. Use tools/ota.py; see OTA.md.
-// Included by the sketch just before setup(), so it can use the sketch's globals.
+// Over-the-air updates. The board fetches a signed list for its board type over HTTPS, from
+// WeSense's releases or from your own server, and installs a newer signed image on trial.
+// Off until update_mode is set. Included by the sketch just before setup().
 #pragma once
-
-#if !OTA_ENABLED
-
-inline void otaBegin() {}
-inline void otaLoop() {}
-inline void otaRequest(const String&) {
-  publishCommandResult("ERROR", "Updates are off: set OTA_ENABLED 1 in credentials.h", "system/update");
-}
-
-#else
 
 #include <ArduinoOTA.h>
 #include <HTTPClient.h>
-#include <Update.h>
 #include <SHA2Builder.h>
+#include <Update.h>
 #include <WiFiClientSecure.h>
 #include <esp_ota_ops.h>
 #include <esp_timer.h>
-#include "ca_cert.h"
 #include "ota_manifest.h"
-#include "ota_public_key.h"   // made by: tools/ota.py keygen
+#include "update_key.h"   // OFFICIAL_UPDATE_KEY, made by: tools/release.py keygen
 
-static_assert(ENABLE_WIFI && ENABLE_MQTT && !WIFI_STOP_AFTER_TIME_SYNC && !ENABLE_DEEP_SLEEP,
-              "OTA_ENABLED needs WiFi and MQTT staying on, without deep sleep");
-static_assert(!telnetPasswordUnusable(OTA_PASSWORD) && !telnetPasswordUnusable(OTA_HTTP_PASSWORD),
-              "Set your own OTA_PASSWORD and OTA_HTTP_PASSWORD in credentials.h");
-
+const char* const OFFICIAL_UPDATE_URL = "https://github.com/wesense-earth/wesense-sensor-firmware/releases/latest/download/";
 const uint32_t OTA_TRIAL_LIMIT_MS = 600000;   // new firmware has 10 min (setup() included) to prove itself
 const uint32_t OTA_HEALTHY_FOR_MS = 60000;    // ...by holding MQTT for 1 min
 const uint32_t OTA_STALL_MS = 30000;
+const uint32_t OTA_FIRST_CHECK_MS = 300000;
+const uint32_t OTA_CHECK_EVERY_MS = 86400000;
 const float OTA_MIN_BATTERY_V = 3.70f;
-const uint32_t OTA_MAX_TRIES = 3;             // downloads of one update before giving up on it
+const uint32_t OTA_MAX_TRIES = 3;             // downloads of one release before giving up on it
 
 // Stops the Arduino core from accepting new firmware before we have tested it.
 extern "C" bool verifyRollbackLater() { return true; }
 
 static bool otaOnTrial = false;
 static esp_timer_handle_t otaTimer;
-static char otaPending[600] = "";   // pull command waiting for loop()
-static String otaReport;            // result waiting for MQTT
+static bool otaCheckWanted = false;
+static String otaReport;                      // result waiting for MQTT
 static String otaReportStatus;
 
 static void otaSay(const char* status, const String& message) {
-  Serial.println("OTA: " + message);
+  Serial.println("Update: " + message);
   otaReportStatus = status;
   otaReport = message;
+}
+
+// Trials need the network to stay up, so sleeping and LoRaWAN-only boards do not update.
+static bool otaPossible() {
+  return ENABLE_WIFI && ENABLE_MQTT && !WIFI_STOP_AFTER_TIME_SYNC && !ENABLE_DEEP_SLEEP;
 }
 
 static uint32_t otaSensorMask() {
@@ -72,26 +64,20 @@ static bool otaBatteryOk() {
   return volts >= OTA_MIN_BATTERY_V;
 }
 
-// The new image is written and will boot next: remember enough to judge it, and refuse older ones.
+// The new image is written and will boot next: remember enough to judge it.
 static void otaRememberUpdate(uint32_t build) {
   Preferences prefs;
   prefs.begin("ota", false);
-  if (build > 1700000000UL) prefs.putUInt("build", build);   // ignore an unsynchronised clock
+  prefs.putUInt("build", build);
   prefs.putUInt("old", esp_ota_get_running_partition()->address);
   prefs.putUInt("sensors", otaSensorMask());
   prefs.putBool("trial", true);
   prefs.end();
 }
 
-static UpdaterECDSAVerifier& otaVerifier() {
-  static UpdaterECDSAVerifier verifier(OTA_PUBLIC_KEY, sizeof(OTA_PUBLIC_KEY), HASH_SHA256);
-  return verifier;
-}
-
 // First thing in setup(): if this is an unproven image, start the clock. A restart while unproven
 // (from here, a crash, the watchdog or a power cut) makes the bootloader go back to the old image.
 void otaBegin() {
-  client.setBufferSize(768);   // the pull command does not fit the default 256 bytes
   esp_ota_img_states_t state;
   otaOnTrial = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK
                && state == ESP_OTA_IMG_PENDING_VERIFY;
@@ -100,12 +86,13 @@ void otaBegin() {
     prefs.begin("ota", false);
     if (prefs.getBool("trial", false) && prefs.getUInt("old", 0) == esp_ota_get_running_partition()->address) {
       otaSay("ERROR", "New firmware failed its trial: rolled back to the previous version");
+      prefs.putUInt("failed", prefs.getUInt("build", 0));
       prefs.putBool("trial", false);
     }
     prefs.end();
     return;
   }
-  Serial.println("OTA: new firmware on trial");
+  Serial.println("Update: new firmware on trial");
   esp_timer_create_args_t args = {};
   args.callback = [](void*) { esp_restart(); };
   args.name = "ota_trial";
@@ -116,9 +103,9 @@ void otaBegin() {
 // Healthy = MQTT stays connected and every sensor the old firmware found is still found.
 static void otaCheckTrial() {
   static uint32_t healthySince = 0;
-  Preferences prefs;
   static uint32_t before = 0;
   static bool loaded = false;
+  Preferences prefs;
   if (!loaded) {
     prefs.begin("ota", true);
     before = prefs.getUInt("sensors", 0);
@@ -137,59 +124,88 @@ static void otaCheckTrial() {
   prefs.begin("ota", false);
   prefs.putBool("trial", false);
   prefs.end();
-  otaSay("SUCCESS", "New firmware passed its trial and is now permanent");
+  otaSay("SUCCESS", "New firmware " FW_VERSION " passed its trial and is now permanent");
 }
 
-static void otaPull(const char* payload) {
-  OtaManifest m;
-  if (!otaParseManifest(payload, m)) return otaSay("ERROR", "Malformed update command");
+static bool otaKeySet() {
+  for (size_t i = 0; i < sizeof(update_key); i++)
+    if (update_key[i]) return true;
+  return false;
+}
 
+// Opens url for reading. GitHub redirects release downloads, so follow redirects.
+static int otaGet(HTTPClient& http, WiFiClientSecure& tls, const String& url) {
+  tls.useBuiltinCACertBundle();
+  http.setTimeout(OTA_STALL_MS);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  if (!http.begin(tls, url)) return -1;
+  return http.GET();
+}
+
+// asked: someone sent the command, so say what happened even when there is nothing to do.
+static void otaCheck(bool asked) {
+  const char* base = update_own ? update_url : OFFICIAL_UPDATE_URL;
+  const uint8_t* key = update_own ? update_key : OFFICIAL_UPDATE_KEY;
+  size_t keyLen = update_own ? sizeof(update_key) : sizeof(OFFICIAL_UPDATE_KEY);
+  if (update_own && (!otaKeySet() || strncmp(base, "https://", 8) != 0 || base[strlen(base) - 1] != '/'))
+    return otaSay("ERROR", "update_own needs update_key and an https:// update_url ending in /");
+
+  Serial.println("Update: checking");
+  client.disconnect();   // free its TLS memory; loop() reconnects
+
+  String list;
+  {
+    WiFiClientSecure tls;
+    HTTPClient http;
+    int code = otaGet(http, tls, String(base) + "manifest-" FW_BOARD ".txt");
+    if (code != HTTP_CODE_OK || http.getSize() > 600) {
+      http.end();
+      return otaSay("ERROR", "Could not read the release list: HTTP " + String(code));
+    }
+    list = http.getString();
+    http.end();
+  }
+  list.trim();
+
+  OtaManifest m;
+  if (!otaParseManifest(list.c_str(), m)) return otaSay("ERROR", "The release list is malformed");
+  UpdaterECDSAVerifier verifier(key, keyLen, HASH_SHA256);
   SHA256Builder signedHash;
   signedHash.begin();
-  signedHash.add((const uint8_t*)payload, m.signedLen);
+  signedHash.add((const uint8_t*)list.c_str(), m.signedLen);
   signedHash.calculate();
-  if (!otaVerifier().verify(&signedHash, m.sig, m.sigLen)) return otaSay("ERROR", "Update command signature is wrong");
+  if (!verifier.verify(&signedHash, m.sig, m.sigLen)) return otaSay("ERROR", "The release list's signature is wrong");
 
   const esp_partition_t* slot = esp_ota_get_next_update_partition(NULL);
-  if (!slot) return otaSay("ERROR", "No second app slot: flash once by USB with a two-slot partition scheme");
+  if (!slot) return otaSay("ERROR", "No second app slot: flash once by USB");
   Preferences prefs;
   prefs.begin("ota", true);
-  uint32_t lastBuild = prefs.getUInt("build", 0);
+  uint32_t failed = prefs.getUInt("failed", 0);
+  uint32_t tries = prefs.getUInt("tried", 0) == m.build ? prefs.getUInt("tries", 0) : 0;
   prefs.end();
-  const char* reason = otaRejectReason(m, deviceTopicPrefix, lastBuild, slot->size);
+  const char* reason = otaRejectReason(m, FW_BOARD, FW_BUILD, failed, slot->size);
+  if (!reason && tries >= OTA_MAX_TRIES) reason = "it failed to download three times";
   if (reason) {
-    // The command stays retained on the broker, so "already applied" is normal on every reconnect.
-    Serial.printf("OTA: ignored, %s\n", reason);
-    if (m.build != lastBuild) otaSay("ERROR", String("Update refused: ") + reason);
+    Serial.printf("Update: not installing, %s\n", reason);
+    if (asked) otaSay("INFO", String("Not installing: ") + reason);
     return;
   }
-  if (!otaBatteryOk()) return otaSay("ERROR", "Update refused: battery too low or unreadable");
+  if (!otaBatteryOk()) return otaSay("ERROR", "Not installing: battery too low or unreadable");
 
-  // The command is retained, so without a limit a broken download would repeat on every reconnect.
   prefs.begin("ota", false);
-  uint32_t tries = prefs.getUInt("tried", 0) == m.build ? prefs.getUInt("tries", 0) : 0;
-  if (tries < OTA_MAX_TRIES) {
-    prefs.putUInt("tried", m.build);
-    prefs.putUInt("tries", tries + 1);
-  }
+  prefs.putUInt("tried", m.build);
+  prefs.putUInt("tries", tries + 1);
   prefs.end();
-  if (tries >= OTA_MAX_TRIES) return;
 
-  Serial.println("OTA: downloading");
-  client.disconnect();   // free its TLS memory for the download
+  Serial.println("Update: downloading");
   WiFiClientSecure tls;
-  tls.setCACert(ISRG_ROOT_X1_CA);
   HTTPClient http;
-  http.setTimeout(OTA_STALL_MS);
-  if (!http.begin(tls, m.url)) return otaSay("ERROR", "Bad update URL");
-  http.setAuthorization(OTA_HTTP_USER, OTA_HTTP_PASSWORD);
-  int code = http.GET();
+  int code = otaGet(http, tls, String(base) + m.file);
   if (code != HTTP_CODE_OK || http.getSize() != (int)m.size) {
     http.end();
     return otaSay("ERROR", "Download failed: HTTP " + String(code) + " or wrong size");
   }
-
-  if (!Update.installSignature(&otaVerifier()) || !Update.begin(m.size)) {
+  if (!Update.installSignature(&verifier) || !Update.begin(m.size)) {
     http.end();
     return otaSay("ERROR", String("Cannot start update: ") + Update.errorString());
   }
@@ -218,48 +234,59 @@ static void otaPull(const char* payload) {
   imageHash.getBytes(digest);
   if (done != m.size || memcmp(digest, m.sha256, sizeof(digest)) != 0) {
     Update.abort();
-    return otaSay("ERROR", "Download incomplete or not the signed file; nothing changed");
+    return otaSay("ERROR", "Download incomplete or not the listed file; nothing changed");
   }
   if (!Update.end()) return otaSay("ERROR", String("Firmware rejected: ") + Update.errorString());
   otaRememberUpdate(m.build);
-  Serial.println("OTA: written, restarting");
+  Serial.println("Update: written, restarting");
   delay(500);
   ESP.restart();
 }
 
-void otaRequest(const String& payload) {
-  if (payload.length() >= sizeof(otaPending)) return otaSay("ERROR", "Update command too long");
-  // Run from loop(), not from inside the MQTT callback; waits there while on trial.
-  strcpy(otaPending, payload.c_str());
+// MQTT command <topic>/command/system/update: "look for a new release now".
+void otaRequest(const String&) {
+  if (update_mode == 0) return otaSay("ERROR", "Updates are off on this board (update_mode=0)");
+  if (!otaPossible()) return otaSay("ERROR", "Updates need WiFi and MQTT on, without deep sleep");
+  otaCheckWanted = true;   // run from loop(), not from inside the MQTT callback
 }
 
+// For developers: push a build over the local network, signed with your own key (tools/release.py push).
 static void otaStartPush() {
+  static UpdaterECDSAVerifier verifier(update_key, sizeof(update_key), HASH_SHA256);
   ArduinoOTA.setHostname(getSanitizedHostname().c_str());
-  ArduinoOTA.setPassword(OTA_PASSWORD);
-  ArduinoOTA.setSignature(&otaVerifier());
+  ArduinoOTA.setPassword(push_password);
+  ArduinoOTA.setSignature(&verifier);
   ArduinoOTA.onProgress([](unsigned int, unsigned int) { esp_task_wdt_reset(); });
-  ArduinoOTA.onEnd([]() { otaRememberUpdate(time(nullptr)); });
+  ArduinoOTA.onEnd([]() { otaRememberUpdate(0); });
   ArduinoOTA.onError([](ota_error_t e) { otaSay("ERROR", "Push update failed (" + String(e) + "); nothing changed"); });
   ArduinoOTA.begin();
 }
 
 void otaLoop() {
   static bool pushStarted = false;
+  static uint32_t lastCheck = 0;
+  static bool checked = false;
   if (otaReport.length() && client.connected()) {
     publishCommandResult(otaReportStatus, otaReport, "system/update");
     otaReport = "";
   }
   if (otaOnTrial) return otaCheckTrial();   // never overwrite the only good image
-  if (WiFi.status() != WL_CONNECTED) return;
-  if (!pushStarted) {
-    otaStartPush();
-    pushStarted = true;
+  if (!otaPossible() || WiFi.status() != WL_CONNECTED) return;
+
+  if (push_password[0] && otaKeySet()) {
+    if (!pushStarted) {
+      otaStartPush();
+      pushStarted = true;
+    }
+    if (otaBatteryOk()) ArduinoOTA.handle();
   }
-  if (otaBatteryOk()) ArduinoOTA.handle();
-  if (otaPending[0]) {
-    otaPull(otaPending);
-    otaPending[0] = 0;
+
+  bool due = update_mode == 2 && millis() - lastCheck >= (checked ? OTA_CHECK_EVERY_MS : OTA_FIRST_CHECK_MS);
+  if (otaCheckWanted || due) {
+    bool asked = otaCheckWanted;
+    otaCheckWanted = false;
+    checked = true;
+    lastCheck = millis();
+    otaCheck(asked);
   }
 }
-
-#endif  // OTA_ENABLED
