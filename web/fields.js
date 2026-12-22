@@ -18,6 +18,9 @@ export const BOARD_KEYS = ['beetle_c6', 'tbeam_t3s3'];
 export const PER_SENSOR = ['location', 'node_info', 'latitude', 'longitude', 'altitude', 'dev_eui', 'app_eui', 'app_key'];
 export const SECRETS = ['wifi_password', 'mqtt_password', 'telnet_pass', 'push_password', 'app_eui', 'dev_eui', 'app_key'];
 
+// A settings file from someone else could use these to take control of a sensor, so loading them asks first.
+export const SENSITIVE = ['update_mode', 'update_own', 'update_url', 'update_key', 'push_password', 'telnet_on', 'telnet_pass', 'telnet_ip', 'syslog_on', 'syslog_host', 'syslog_port'];
+
 const yesNo = { 1: 'Yes', 0: 'No' };
 const use = { 0: 'Yes', 1: 'No' };   // the no_* settings are "off" switches
 const sensor = (key, name, help) => [key, `Use ${name}`, help, use];

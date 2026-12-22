@@ -1,5 +1,5 @@
 // The settings page: reads and writes a board's settings over USB serial (protocol: src/settings.h).
-import { BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, GROUPS } from './fields.js';
+import { BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, SENSITIVE, GROUPS } from './fields.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -58,7 +58,8 @@ function fill(values, skip = []) {
   if (values.country) { form.country.value = values.country; listRegions(); }
   for (const [key, value] of Object.entries(values)) {
     const input = form[key];
-    if (!input || skip.includes(key) || input.value === value) continue;
+    // Board keys are hidden fields, set only by the board list: anything typed into them is sent unchecked.
+    if (!input || BOARD_KEYS.includes(key) || typeof value !== 'string' || skip.includes(key) || input.value === value) continue;
     input.value = value;
     changed++;
   }
@@ -136,6 +137,8 @@ async function readLines(port) {
 
 // Sends one command; resolves with the reply lines once "cfg ok" arrives.
 async function command(text, tries = 1, wait = 30000) {   // a busy board can take a while
+  // One line is one command, so a value must not be able to start another.
+  if (/[\x00-\x1f\x7f]/.test(text)) throw new Error('a value contains a line break or other control character');
   for (let attempt = 0; attempt < tries; attempt++) {
     lines = [];
     await writer.write(new TextEncoder().encode(`wesense ${text}\n`));
@@ -190,7 +193,11 @@ $('load-file').addEventListener('change', async (event) => {
   try {
     const saved = JSON.parse(await event.target.files[0].text());
     if (saved.board) { boardSelect.value = saved.board; boardSelect.dispatchEvent(new Event('change')); }
-    say(`Loaded ${fill(saved.values)} setting(s). Check them, then save.`);
+    const form = $('settings').elements;
+    const risky = SENSITIVE.filter((k) => k in saved.values && form[k] && form[k].value !== saved.values[k]);
+    const list = risky.map((k) => `${k} = ${SECRETS.includes(k) || k === 'push_password' || k === 'telnet_pass' ? '(hidden)' : saved.values[k]}`).join('\n');
+    const accept = !risky.length || confirm(`This file changes who can update or watch your sensor:\n\n${list}\n\nLoad these too? Only for a file you made yourself.`);
+    say(`Loaded ${fill(saved.values, accept ? [] : risky)} setting(s). Check them, then save.`);
   } catch (e) {
     say(`Could not load that file: ${e.message}`);
   }
