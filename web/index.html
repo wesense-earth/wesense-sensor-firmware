@@ -41,6 +41,14 @@
       <label>Load from a file <input type="file" id="load-file" accept=".json,application/json"></label>
     </fieldset>
   </form>
+  <dialog id="confirm">
+    <form method="dialog">
+      <p>Only continue for a file you made yourself. It changes where your sensor connects, or who can update or watch it:</p>
+      <ul id="changes"></ul>
+      <button value="no" autofocus>Leave these as they are</button>
+      <button value="yes">Load these too</button>
+    </form>
+  </dialog>
 </main>
 </body>
 </html>

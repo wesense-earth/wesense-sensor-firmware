@@ -193,6 +193,16 @@ $('save-file').addEventListener('click', () => {
   URL.revokeObjectURL(link.href);
 });
 
+// An on-page list rather than confirm(), which browsers cut short: every change can be scrolled to.
+function confirmChanges(keys, values) {
+  // In full and quoted, so nothing is hidden and a value cannot pose as part of the question.
+  $('changes').replaceChildren(...keys.map((k) => el('li', {}, `${k} = ${SECRETS.includes(k) ? '(hidden)' : JSON.stringify(values[k])}`)));
+  const dialog = $('confirm');
+  dialog.returnValue = '';   // Esc must not repeat the last answer
+  dialog.showModal();
+  return new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'yes'), { once: true }));
+}
+
 $('load-file').addEventListener('change', async (event) => {
   try {
     const saved = JSON.parse(await event.target.files[0].text());
@@ -200,9 +210,7 @@ $('load-file').addEventListener('change', async (event) => {
     const form = $('settings').elements;
     const risky = Object.keys(saved.values).filter((k) => !harmless(k) && !BOARD_KEYS.includes(k) && form[k]?.name === k
       && plain(saved.values[k]) && form[k].value !== saved.values[k]);
-    // In full and quoted, so nothing is hidden and a value cannot pose as part of the question.
-    const list = risky.map((k) => `${k} = ${SECRETS.includes(k) ? '(hidden)' : JSON.stringify(saved.values[k])}`).join('\n');
-    const accept = !risky.length || confirm(`Only continue for a file you made yourself. It changes where your sensor connects, or who can update or watch it:\n\n${list}`);
+    const accept = !risky.length || await confirmChanges(risky, saved.values);
     say(`Loaded ${fill(saved.values, accept ? [] : risky)} setting(s). Check them, then save.`);
   } catch (e) {
     say(`Could not load that file: ${e.message}`);

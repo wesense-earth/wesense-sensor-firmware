@@ -7,3 +7,5 @@ fieldset, details { margin: 1rem 0; }
 #status { font-weight: 600; }
 small { display: block; opacity: .75; }
 summary { cursor: pointer; font-weight: 600; }
+dialog { max-width: 34rem; }
+#changes { max-height: 50vh; overflow: auto; overflow-wrap: anywhere; }
