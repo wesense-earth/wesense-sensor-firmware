@@ -286,7 +286,12 @@ const uint8_t INA219_I2C_ADDRESS = 0x40; // Default INA219 address (0x40-0x4F de
 // Board specs: Bus Voltage 0-26V, Max Current 3.2A, VCC/Logic 3-5V
 
 // --- Battery Monitoring ---
-// Automatic: the board's PMU, or else its battery sense pin (board_config.h).
+// Off unless credentials.h says BATTERY_MONITORING 1: a board with no battery still reads a voltage
+// here (the USB charger's output), and that must not be reported as a battery.
+// When on: the board's PMU, or else its battery sense pin (board_config.h).
+#ifndef BATTERY_MONITORING
+#define BATTERY_MONITORING 0
+#endif
 // Custom builds: the GPIO of a 2:1 divider across
 // a single lithium cell. -1 = use the board's, if it has one.
 const int BATTERY_ADC_PIN = -1;
@@ -7931,7 +7936,9 @@ void setup() {
   }
 
   // Battery monitoring method, chosen once
-  if (!DISABLE_PMU && HAS_PMU()) {
+  if (!BATTERY_MONITORING) {
+    Serial.println("Battery monitoring: off (add #define BATTERY_MONITORING 1 to credentials.h for a node with a battery)");
+  } else if (!DISABLE_PMU && HAS_PMU()) {
     Serial.println(pmuAvailable ? "Battery monitoring: PMU"
                                 : "Battery monitoring: none - this board's PMU failed to initialise");
   } else {
@@ -10382,7 +10389,7 @@ uint32_t readAllSensors() {
   }
 
   // --- Battery Monitor (PMU - T-Beam) ---
-  if (pmuAvailable) {
+  if (BATTERY_MONITORING && pmuAvailable) {
     float batteryVoltage = PMU.getBattVoltage() / 1000.0;
     float batteryPercent = PMU.getBatteryPercent();
 
