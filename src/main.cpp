@@ -9676,7 +9676,7 @@ uint32_t readAllSensors() {
     bool tmp_ok = readMedian([](float* v) {
       v[0] = tmp117.readTempC();
       return !isnan(v[0]) && v[0] > -50.0 && v[0] < 150.0;
-    }, 1, tmp_v);
+    }, {SPREAD_TEMPERATURE_C}, tmp_v);
     float tmp117_temp = tmp_v[0];
     if (tmp_ok) {
       Serial.println("TMP117:");
@@ -9696,7 +9696,8 @@ uint32_t readAllSensors() {
   // No bus switching needed - library uses stored Wire/Wire1 reference.
   if (sht4xAvailable) {
     float sht_v[2];
-    bool sht_ok = readMedian([](float* v) { return sht4x.measureHighPrecision(v[0], v[1]) == 0; }, 2, sht_v);
+    bool sht_ok = readMedian([](float* v) { return sht4x.measureHighPrecision(v[0], v[1]) == 0; },
+                             {SPREAD_TEMPERATURE_C, SPREAD_HUMIDITY_PCT}, sht_v);
     noteReadResult(R_SHT4X, sht_ok);
     float sht_temp_val = sht_v[0], sht_hum_val = sht_v[1];
 
@@ -9736,74 +9737,14 @@ uint32_t readAllSensors() {
       Wire.endTransmission();
       delay(10);
 
-      sensors_event_t aht_humidity_event, aht_temp_event;
-      bool aht_success = aht20.getEvent(&aht_humidity_event, &aht_temp_event);
-
-      // If first read fails, try raw I2C read to diagnose
-      if (!aht_success) {
-        if (ENABLE_DEBUG_OUTPUT) {
-          Serial.println("AHT20: Library read failed, trying raw I2C...");
-
-          // Check if device responds at all
-          Wire.beginTransmission(0x38);
-          byte i2c_error = Wire.endTransmission();
-          Serial.print("  I2C ping to 0x38: ");
-          if (i2c_error == 0) {
-            Serial.println("device responds");
-
-            // Try triggering a measurement manually
-            // AHT20 trigger: write 0xAC 0x33 0x00
-            Wire.beginTransmission(0x38);
-            Wire.write(0xAC);  // Trigger measurement command
-            Wire.write(0x33);
-            Wire.write(0x00);
-            i2c_error = Wire.endTransmission();
-            Serial.print("  Trigger measurement: ");
-            Serial.println(i2c_error == 0 ? "OK" : "FAILED");
-
-            if (i2c_error == 0) {
-              delay(80);  // AHT20 needs ~80ms for measurement
-
-              // Read 7 bytes of data
-              uint8_t bytesRead = Wire.requestFrom((uint8_t)0x38, (uint8_t)7);
-              Serial.print("  Bytes received: "); Serial.println(bytesRead);
-
-              if (bytesRead >= 6) {
-                uint8_t data[7];
-                for (int i = 0; i < bytesRead && i < 7; i++) {
-                  data[i] = Wire.read();
-                }
-                Serial.print("  Raw data: ");
-                for (int i = 0; i < bytesRead && i < 7; i++) {
-                  Serial.print("0x"); Serial.print(data[i], HEX); Serial.print(" ");
-                }
-                Serial.println();
-
-                // Parse if we got valid data (status byte bit 7 should be 0 when ready)
-                if ((data[0] & 0x80) == 0) {
-                  // Calculate humidity and temperature from raw data
-                  uint32_t humidity_raw = ((uint32_t)data[1] << 12) | ((uint32_t)data[2] << 4) | (data[3] >> 4);
-                  uint32_t temp_raw = ((uint32_t)(data[3] & 0x0F) << 16) | ((uint32_t)data[4] << 8) | data[5];
-
-                  float humidity = ((float)humidity_raw / 1048576.0) * 100.0;
-                  float temperature = ((float)temp_raw / 1048576.0) * 200.0 - 50.0;
-
-                  Serial.printf("  Calculated: Temp=%.2f°C, Humidity=%.2f%%\n", temperature, humidity);
-
-                  // Use the raw values since library failed
-                  aht_temp_event.temperature = temperature;
-                  aht_humidity_event.relative_humidity = humidity;
-                  aht_success = true;
-                } else {
-                  Serial.println("  Status indicates busy/not ready");
-                }
-              }
-            }
-          } else {
-            Serial.print("device NOT responding (error="); Serial.print(i2c_error); Serial.println(")");
-          }
-        }
-      }
+      float aht_v[2];
+      bool aht_success = readMedian([](float* v) {
+        sensors_event_t humidity, temperature;
+        if (!aht20.getEvent(&humidity, &temperature)) return false;
+        v[0] = temperature.temperature;
+        v[1] = humidity.relative_humidity;
+        return true;
+      }, {SPREAD_TEMPERATURE_C, SPREAD_HUMIDITY_PCT}, aht_v);
 
       // Switch back to primary bus if we switched
       if (sensorLocations.aht20.bus == 1 && HAS_DUAL_I2C()) {
@@ -9816,19 +9757,19 @@ uint32_t readAllSensors() {
       if (aht_success) {
         Serial.println("AHT20:");
         Serial.printf("  Temp: %.2f °C, Humidity: %.2f %%\n",
-          aht_temp_event.temperature, aht_humidity_event.relative_humidity);
+          aht_v[0], aht_v[1]);
         if (!DISABLE_AHT20_TEMPERATURE) {
-          updateSensorReading("temperature", aht_temp_event.temperature, "AHT20", 3, "temperature");
+          updateSensorReading("temperature", aht_v[0], "AHT20", 3, "temperature");
         } else {
           Serial.println("  (Temperature disabled by config)");
         }
         if (!DISABLE_AHT20_HUMIDITY) {
-          updateSensorReading("humidity", aht_humidity_event.relative_humidity, "AHT20", 3, "humidity");
+          updateSensorReading("humidity", aht_v[1], "AHT20", 3, "humidity");
         } else {
           Serial.println("  (Humidity disabled by config)");
         }
       } else {
-        Serial.println("AHT20: Read failed (after retry)");
+        Serial.println("AHT20: read failed or the readings disagreed");
       }
     } else {
       Serial.println("AHT20: Skipped (temp and humidity already valid)");
@@ -9841,19 +9782,28 @@ uint32_t readAllSensors() {
   // NOTE: In deep sleep mode, gas resistance is skipped (requires continuous heating)
   // but T/H/P readings are still valid and enabled
   if (bme680Available) {
-    if (bme680.performReading()) {
+    float bme_v[4];
+    bool bme_ok = readMedian([](float* v) {
+      if (!bme680.performReading()) return false;
+      v[0] = bme680.temperature;
+      v[1] = bme680.humidity;
+      v[2] = bme680.pressure / 100.0F;
+      v[3] = bme680.gas_resistance / 1000.0F;
+      return true;
+    }, {SPREAD_TEMPERATURE_C, SPREAD_HUMIDITY_PCT, SPREAD_PRESSURE_HPA, SPREAD_UNCHECKED}, bme_v);
+    if (bme_ok) {
       Serial.println("BME680:");
-      Serial.printf("  Temp: %.2f °C, Humidity: %.2f %%\n", bme680.temperature, bme680.humidity);
-      float bme_pressure_hPa = bme680.pressure / 100.0;
+      Serial.printf("  Temp: %.2f °C, Humidity: %.2f %%\n", bme_v[0], bme_v[1]);
+      float bme_pressure_hPa = bme_v[2];
 
       // T/H/P readings are always valid (unless individually disabled)
       if (!DISABLE_BME680_TEMPERATURE) {
-        updateSensorReading("temperature", bme680.temperature, "BME680", 5, "temperature");
+        updateSensorReading("temperature", bme_v[0], "BME680", 5, "temperature");
       } else {
         Serial.println("  (Temperature disabled by config)");
       }
       if (!DISABLE_BME680_HUMIDITY) {
-        updateSensorReading("humidity", bme680.humidity, "BME680", 5, "humidity");
+        updateSensorReading("humidity", bme_v[1], "BME680", 5, "humidity");
       } else {
         Serial.println("  (Humidity disabled by config)");
       }
@@ -9861,14 +9811,14 @@ uint32_t readAllSensors() {
 
       // Gas resistance only valid with continuous operation (skip in deep sleep mode)
       if (!ENABLE_DEEP_SLEEP) {
-        Serial.printf("  Pressure: %.2f hPa, Gas: %.2f kOhm\n", bme_pressure_hPa, bme680.gas_resistance / 1000.0);
+        Serial.printf("  Pressure: %.2f hPa, Gas: %.2f kOhm\n", bme_pressure_hPa, bme_v[3]);
         // BME680 is the only gas resistance sensor, priority 1
-        updateSensorReading("gas_resistance", bme680.gas_resistance / 1000.0, "BME680", 1, "gas_resistance");
+        updateSensorReading("gas_resistance", bme_v[3], "BME680", 1, "gas_resistance");
       } else {
         Serial.printf("  Pressure: %.2f hPa, Gas: skipped (deep sleep mode)\n", bme_pressure_hPa);
       }
     } else {
-      Serial.println("BME680 read failed");
+      Serial.println("BME680: read failed or the readings disagreed");
     }
   }
 
@@ -9887,12 +9837,12 @@ uint32_t readAllSensors() {
     float bmp280_v[2];
     bool bmp280_ok = readMedian([](float* v) {
       if (!bmp280.takeForcedMeasurement()) return false;
-      v[0] = bmp280.readPressure();
+      v[0] = bmp280.readPressure() / 100.0F;
       v[1] = bmp280.readTemperature();
       return !isnan(v[0]) && !isnan(v[1]);
-    }, 2, bmp280_v);
+    }, {SPREAD_PRESSURE_HPA, SPREAD_TEMPERATURE_C}, bmp280_v);
     if (bmp280_ok) {
-      float pressure_Pa = bmp280_v[0];
+      float pressure_hPa = bmp280_v[0];
       float bmp_temp = bmp280_v[1];
 
       // Switch back to primary bus
@@ -9903,8 +9853,7 @@ uint32_t readAllSensors() {
         delay(50);
       }
 
-      if (!isnan(pressure_Pa) && !isnan(bmp_temp)) {
-        float pressure_hPa = pressure_Pa / 100.0F;
+      if (!isnan(pressure_hPa) && !isnan(bmp_temp)) {
         Serial.println("BMP280:");
         Serial.printf("  Pressure: %.2f hPa, Temp: %.2f °C\n", pressure_hPa, bmp_temp);
         updateSensorReading("pressure", pressure_hPa, "BMP280", 3, "pressure");
@@ -9942,7 +9891,7 @@ uint32_t readAllSensors() {
       v[0] = bmp390.pressure / 100.0F;
       v[1] = bmp390.temperature;
       return true;
-    }, 2, bmp_v);
+    }, {SPREAD_PRESSURE_HPA, SPREAD_TEMPERATURE_C}, bmp_v);
     noteReadResult(R_BMP390, bmp_ok);
     if (bmp_ok) {
       // Switch back to primary bus
@@ -10002,7 +9951,7 @@ uint32_t readAllSensors() {
       // The library reports success when a failed transfer reads as zero, so reject anything
       // outside the chip's rated range (datasheet: 10 to 1200 hPa, -40 to 85 °C).
       return v[0] >= 10 && v[0] <= 1200 && v[1] >= -40 && v[1] <= 85;
-    }, 2, ms_v);
+    }, {SPREAD_PRESSURE_HPA, SPREAD_TEMPERATURE_C}, ms_v);
     noteReadResult(R_MS5611, ms_ok);
     if (ms_ok) {
       // Switch back to primary bus
