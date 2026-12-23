@@ -193,6 +193,14 @@ $('log-size').addEventListener('click', () => {
 });
 
 // ---- Connection ----
+// Pulls the reset line and lets go, as pressing the board's reset button. esptool-js's own
+// "hard reset" only lets go, which leaves a freshly flashed board sitting in its flasher.
+async function restartBoard(port) {
+  await port.setSignals({ dataTerminalReady: false, requestToSend: true });
+  await sleep(100);
+  await port.setSignals({ requestToSend: false });
+}
+
 function log(text) {
   $('log').textContent = ($('log').textContent + text).slice(-200000);
   follow();
@@ -318,12 +326,7 @@ $('logs').addEventListener('click', async () => {
   }
 });
 $('disconnect').addEventListener('click', async () => { await closeLink(); say('Disconnected.'); });
-$('restart').addEventListener('click', async () => {
-  // The reset line, as pressing the board's reset button: works even if the firmware is not answering.
-  await link.port.setSignals({ dataTerminalReady: false, requestToSend: true });
-  await sleep(100);
-  await link.port.setSignals({ requestToSend: false });
-});
+$('restart').addEventListener('click', () => restartBoard(link.port));
 $('download-log').addEventListener('click', () => download('wesense-board-log.txt', $('log').textContent, 'text/plain'));
 
 // ---- Flashing ----
@@ -368,7 +371,7 @@ $('flash-yes').addEventListener('click', async () => {
       const loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200, terminal });
       await loader.main();
       if (loader.chip.CHIP_NAME !== build.chipFamily) {
-        await loader.after('hard_reset');
+        await restartBoard(port);
         throw new Error(`this board is an ${loader.chip.CHIP_NAME}, but you chose ${board().name}. Nothing was written`);
       }
       const total = fileArray.reduce((sum, f) => sum + f.data.length, 0);
@@ -380,7 +383,7 @@ $('flash-yes').addEventListener('click', async () => {
           say(`Flashing: ${Math.round($('progress').value * 100)}%. Keep the board plugged in.`);
         },
       });
-      await loader.after('hard_reset');
+      await restartBoard(port);
     } finally {
       await transport.disconnect();
     }
