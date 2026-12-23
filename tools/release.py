@@ -75,7 +75,7 @@ def sign_folder(key, folder, build):
 
 def sign_hashes(key, folder):
     """SHA256SUMS of everything the web flasher serves, and its signature (package.py checks both)."""
-    files = [folder / "flash.json", folder / "version.txt", *sorted(folder.glob("wesense-*.bin"))]
+    files = [folder / "flash.json", folder / "version.txt", folder / "build.txt", *sorted(folder.glob("wesense-*.bin"))]
     sums = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files).encode()
     (folder / "SHA256SUMS").write_bytes(sums)
     (folder / "SHA256SUMS.sig").write_bytes(sign(key, sums))

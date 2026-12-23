@@ -12,6 +12,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(key)], check=True)
     (d / "flash.json").write_text(json.dumps({"esp32": [{"path": "wesense-esp32-app.bin", "offset": 0}]}))
     (d / "version.txt").write_text("v0")
+    (d / "build.txt").write_text("1")
     (d / "wesense-esp32-app.bin").write_bytes(b"image")
     release.sign_hashes(key, d)
     package.verify(d, release.public_der(key))
@@ -26,6 +27,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (d / "wesense-esp32-app.bin").write_bytes(b"other")
     assert refused(), "a changed image passed"
     (d / "wesense-esp32-app.bin").write_bytes(b"image")
+    (d / "build.txt").write_text("2")
+    assert refused(), "a changed build time passed"
+    (d / "build.txt").write_text("1")
     (d / "SHA256SUMS").write_bytes((d / "SHA256SUMS").read_bytes() + b"x  y\n")
     assert refused(), "a changed hash list passed"
 print("PASS  web flasher refuses files the release key did not sign")

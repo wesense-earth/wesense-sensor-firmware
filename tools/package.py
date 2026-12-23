@@ -60,6 +60,7 @@ def verify(files, key_der):
 
     check("flash.json")
     check("version.txt")
+    check("build.txt")
     for parts in json.loads((files / "flash.json").read_text()).values():
         for part in parts:
             check(part["path"])   # only names listed in SHA256SUMS pass, so no paths elsewhere
@@ -79,9 +80,22 @@ def channel(version):
     return "alpha" if "-alpha" in version else "beta" if "-beta" in version else "production"
 
 
+def stamp_assets(out):
+    """Names the page's scripts and styles by their content, so a browser never mixes old ones with a new page."""
+    stamp = hashlib.sha256(b"".join((out / n).read_bytes() for n in ("style.css", "settings.js", "fields.js"))).hexdigest()[:8]
+    for page, names in (("index.html", ("style.css", "settings.js")), ("settings.js", ("./fields.js",))):
+        text = (out / page).read_text()
+        for name in names:
+            if text.count(name) != 1:
+                sys.exit(f"package: expected {name} once in {page}")
+            text = text.replace(name, f"{name}?v={stamp}")
+        (out / page).write_text(text)
+
+
 def site(releases, out):
     key = official_key()
     shutil.copytree(REPO / "web", out, dirs_exist_ok=True)
+    stamp_assets(out)
     versions = []
     for files in releases.iterdir():
         verify(files, key)

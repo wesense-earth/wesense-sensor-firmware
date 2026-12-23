@@ -1,0 +1,7 @@
+# Always ask the server whether a file changed: the site's long cache times would serve stale releases.
+<IfModule mod_expires.c>
+  ExpiresActive Off
+</IfModule>
+<IfModule mod_headers.c>
+  Header set Cache-Control "no-cache"
+</IfModule>
