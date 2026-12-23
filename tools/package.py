@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """package.py release <dir>: collect the files of every built board.
-package.py site <release dir> <site dir>: the web flasher, serving those same files."""
-import hashlib, json, re, shutil, subprocess, sys, tempfile
+package.py fetch <dir>: download every signed release, one folder per version.
+package.py site <that dir> <site dir>: the web flasher, offering each of those versions."""
+import hashlib, json, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 BOARDS = {"esp32": "ESP32", "esp32s3": "ESP32-S3", "esp32c3": "ESP32-C3", "esp32c6": "ESP32-C6"}
 APP_OFFSET = 0x10000
+GITHUB = "wesense-earth/wesense-sensor-firmware"
 
 
 def run(*command):
@@ -63,19 +65,44 @@ def verify(files, key_der):
             check(part["path"])   # only names listed in SHA256SUMS pass, so no paths elsewhere
 
 
-def site(files, out):
-    verify(files, official_key())
+def fetch(out):
+    """Releases without SHA256SUMS cannot be checked, so they are not offered."""
+    tags = run("gh", "api", "--paginate", f"repos/{GITHUB}/releases", "--jq",
+               '.[] | select(.draft | not) | select(any(.assets[]; .name == "SHA256SUMS")) | .tag_name').split()
+    if not tags:
+        sys.exit("package: no signed release to offer")
+    for tag in tags:
+        run("gh", "release", "download", tag, "-R", GITHUB, "-D", str(out / tag))
+
+
+def channel(version):
+    return "alpha" if "-alpha" in version else "beta" if "-beta" in version else "production"
+
+
+def site(releases, out):
+    key = official_key()
     shutil.copytree(REPO / "web", out, dirs_exist_ok=True)
-    flash = json.loads((files / "flash.json").read_text())
-    for parts in flash.values():
-        for part in parts:
-            shutil.copy(files / part["path"], out / part["path"])
-    version = (files / "version.txt").read_text().strip()
-    for board, parts in flash.items():   # one each, so the installer refuses any other chip
-        manifest = {"name": "WeSense sensor", "version": version,
-                    "new_install_prompt_erase": True,   # so settings survive unless the owner ticks erase
-                    "builds": [{"chipFamily": BOARDS[board], "parts": parts}]}
-        (out / f"manifest-{board}.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    versions = []
+    for files in releases.iterdir():
+        verify(files, key)
+        version = (files / "version.txt").read_text().strip()
+        if version != files.name:   # an older signed build cannot pose as another version
+            sys.exit(f"package: {files.name} holds the build of {version}")
+        target = out / "firmware" / version
+        target.mkdir(parents=True, exist_ok=True)
+        for board, parts in json.loads((files / "flash.json").read_text()).items():
+            for part in parts:
+                shutil.copy(files / part["path"], target / part["path"])
+            # one manifest per chip, so the installer refuses any other
+            manifest = {"name": "WeSense sensor", "version": version,
+                        "new_install_prompt_erase": True,   # so settings survive unless the owner ticks erase
+                        "builds": [{"chipFamily": BOARDS[board], "parts": parts}]}
+            (target / f"manifest-{board}.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        built = int((files / "build.txt").read_text())
+        versions.append((built, {"version": version, "channel": channel(version),
+                                 "date": time.strftime("%Y-%m-%d", time.gmtime(built))}))
+    newest_first = [entry for _, entry in sorted(versions, key=lambda v: v[0], reverse=True)]
+    (out / "versions.json").write_text(json.dumps(newest_first, indent=2) + "\n")
     tools = out / "esp-web-tools"
     shutil.copytree(REPO / "node_modules" / "esp-web-tools" / "dist" / "web", tools, dirs_exist_ok=True)
 
@@ -83,6 +110,8 @@ def site(files, out):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "release":
         release(Path(sys.argv[2]).resolve())
+    elif len(sys.argv) == 3 and sys.argv[1] == "fetch":
+        fetch(Path(sys.argv[2]).resolve())
     elif len(sys.argv) == 4 and sys.argv[1] == "site":
         site(Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve())
     else:

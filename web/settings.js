@@ -13,22 +13,62 @@ const CACHE = 'wesense.settings';
 let writer, lines = [], original = {}, regions;
 let need = '';   // the setting a starting board last said it lacks
 
-// ---- Board list ----
-const boardSelect = $('board');
-boardSelect.add(new Option('Choose your board...', ''));
-for (const b of BOARDS) boardSelect.add(new Option(b.name, b.id));
-boardSelect.addEventListener('change', () => {
-  const board = BOARDS.find((b) => b.id === boardSelect.value);
-  $('install').hidden = !board;
-  if (!board) return;
-  $('install').manifest = `manifest-${board.env}.json`;
+// ---- Steps 1 to 3: device, firmware, flash ----
+let boardId = '', version = '';
+const board = () => BOARDS.find((b) => b.id === boardId);
+
+function step() {
+  $('pick-firmware').disabled = !board();
+  const ready = Boolean(board() && version);
+  $('install').hidden = !ready;
+  $('no-flash').hidden = ready;
+  if (ready) $('install').manifest = `firmware/${version}/manifest-${board().env}.json`;
+  for (const [id, current] of [['step-device', !board()], ['step-firmware', board() && !version], ['step-flash', ready]]) $(id).classList.toggle('current', current);
+}
+
+function chooseBoard(id) {
+  if (!BOARDS.some((b) => b.id === id)) return;
+  boardId = id;
+  $('pick-device').textContent = board().name;
+  $('device-image').src = board().image;
+  step();
   applyBoard();
   remember();
-});
+}
+
+for (const b of BOARDS) {
+  const choice = el('button', { type: 'button', className: 'choice' }, el('img', { src: b.image, alt: '', width: 64, height: 64 }), b.name);
+  choice.addEventListener('click', () => { $('devices').close(); chooseBoard(b.id); });
+  $('device-list').append(choice);
+}
+$('pick-device').addEventListener('click', () => $('devices').showModal());
+$('pick-firmware').addEventListener('click', () => $('versions').showModal());
+
+// versions.json is written by tools/package.py, newest first.
+async function listVersions() {
+  const response = await fetch('versions.json');
+  if (!response.ok) throw new Error('the list of firmware versions is missing');
+  const versions = await response.json();
+  for (const [channel, title] of [['production', 'Production'], ['beta', 'Beta'], ['alpha', 'Alpha']]) {
+    const own = versions.filter((v) => v.channel === channel);
+    const group = el('details', { open: own.includes(versions[0]) }, el('summary', {}, `${title} (${own.length || 'none yet'})`));
+    for (const v of own) {
+      const choice = el('button', { type: 'button', className: 'choice row' }, v.version, el('small', {}, v === versions[0] ? `${v.date}, newest` : v.date));
+      choice.addEventListener('click', () => {
+        version = v.version;
+        $('pick-firmware').textContent = version;
+        $('versions').close();
+        step();
+      });
+      group.append(choice);
+    }
+    $('version-list').append(group);
+  }
+}
+listVersions().catch((e) => say(`Could not load the firmware list: ${e.message}`));
 
 function applyBoard() {
-  const board = BOARDS.find((b) => b.id === boardSelect.value);
-  for (const [key, value] of Object.entries(board?.set ?? {})) {
+  for (const [key, value] of Object.entries(board()?.set ?? {})) {
     const input = $('settings').elements[key];
     if (input) input.value = value;
   }
@@ -41,7 +81,7 @@ function collect() {
   for (const input of $('fields').querySelectorAll('input, select')) {
     if (input.value !== '' && (passwords || !SECRETS.includes(input.name))) values[input.name] = input.value;
   }
-  return { board: boardSelect.value, passwords, values };
+  return { board: boardId, passwords, values };
 }
 
 // Added to what is already remembered: a board never tells us its passwords, so empty fields must not wipe them.
@@ -135,6 +175,18 @@ function mark() {
   }
 }
 
+// ---- Board messages ----
+function follow() {
+  if ($('autoscroll').checked) $('log').scrollTop = $('log').scrollHeight;
+}
+$('autoscroll').addEventListener('change', follow);
+$('log-box').addEventListener('toggle', follow);
+$('log-size').addEventListener('click', () => {
+  const big = $('log').classList.toggle('big');
+  $('log-size').textContent = big ? 'Smaller window' : 'Bigger window';
+  follow();
+});
+
 // ---- Serial ----
 async function readLines(port) {
   const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
@@ -150,8 +202,8 @@ async function readLines(port) {
     }
     // Everything the board prints, so there is always something to see.
     const log = $('log');
-    log.textContent = (log.textContent + parts.map((l) => `${l}\n`).join('')).slice(-8000);
-    log.scrollTop = log.scrollHeight;
+    log.textContent = (log.textContent + parts.map((l) => `${l}\n`).join('')).slice(-200000);
+    follow();
   }
 }
 
@@ -181,6 +233,7 @@ $('connect').addEventListener('click', async () => {
     writer = port.writable.getWriter();
     readLines(port).catch(() => say('Disconnected. Reload the page to connect again.'));
     $('log-box').hidden = false;
+    $('log-box').open = true;
     const reply = await command('get', 60, 3000, (s) => say(`Waiting for the board to answer (${s} s). A starting board can take a minute or two.`));
     await sleep(500);
     const values = {};
@@ -225,7 +278,7 @@ function confirmChanges(keys, values) {
 $('load-file').addEventListener('change', async (event) => {
   try {
     const saved = JSON.parse(await event.target.files[0].text());
-    if (saved.board) { boardSelect.value = saved.board; boardSelect.dispatchEvent(new Event('change')); }
+    chooseBoard(saved.board);
     const form = $('settings').elements;
     const risky = Object.keys(saved.values).filter((k) => !harmless(k) && !BOARD_KEYS.includes(k) && form[k]?.name === k
       && plain(saved.values[k]) && form[k].value !== saved.values[k]);
@@ -263,7 +316,7 @@ $('settings').addEventListener('submit', async (event) => {
     say(`Saved ${saved} setting(s). Restarting the board...`);
     await sleep(3000);   // so the answer comes from the restarted board
     await command('get', 60, 3000, (s) => say(`Saved ${saved} setting(s). Waiting for the board to start (${s} s)...`));
-    say(need ? `Saved, but the board still needs ${need}. Fill it in and save again.` : `Done: ${saved} setting(s) saved, and the board has restarted and is running.`);
+    say(need ? `Saved, but the board still needs ${need}. Fill it in and save again.` : `Done: ${saved} setting(s) saved, the board has restarted and is running.`);
   } catch (e) {
     say(`Stopped after saving ${saved} setting(s): ${e.message}`);
   }
@@ -272,4 +325,5 @@ $('settings').addEventListener('submit', async (event) => {
 
 const before = JSON.parse(localStorage.getItem(CACHE) ?? '{}');
 $('keep').checked = before.passwords ?? false;
-if (before.board) { boardSelect.value = before.board; boardSelect.dispatchEvent(new Event('change')); }
+chooseBoard(before.board);
+step();

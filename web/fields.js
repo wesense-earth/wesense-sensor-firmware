@@ -2,14 +2,14 @@
 // tests/web_fields.sh fails if one is missing here.
 
 export const BOARDS = [
-  { id: 'esp32', name: 'ESP32 DevKit / WROOM-32', env: 'esp32', set: {} },
-  { id: 'tbeam', name: 'LilyGO T-Beam v0.7 / v1.x', env: 'esp32', set: {} },
-  { id: 's3', name: 'ESP32-S3 DevKit', env: 'esp32s3', set: { tbeam_t3s3: '0' } },
-  { id: 'tbeams3', name: 'LilyGO T-Beam T3 S3 v1.2', env: 'esp32s3', set: { tbeam_t3s3: '1' } },
-  { id: 'c3', name: 'ESP32-C3', env: 'esp32c3', set: {} },
-  { id: 'solar', name: 'WeSense solar node', env: 'esp32c6', set: { beetle_c6: '0', battery: '1' } },
-  { id: 'c6', name: 'ESP32-C6 (generic)', env: 'esp32c6', set: { beetle_c6: '0' } },
-  { id: 'beetle', name: 'DFRobot Beetle ESP32-C6', env: 'esp32c6', set: { beetle_c6: '1' } },
+  { id: 'esp32', name: 'ESP32 DevKit / WROOM-32', env: 'esp32', set: {}, image: 'boards/generic.svg' },
+  { id: 'tbeam', name: 'LilyGO T-Beam v0.7 / v1.x', env: 'esp32', set: {}, image: 'boards/generic.svg' },
+  { id: 's3', name: 'ESP32-S3 DevKit', env: 'esp32s3', set: { tbeam_t3s3: '0' }, image: 'boards/generic.svg' },
+  { id: 'tbeams3', name: 'LilyGO T-Beam T3 S3 v1.2', env: 'esp32s3', set: { tbeam_t3s3: '1' }, image: 'boards/generic.svg' },
+  { id: 'c3', name: 'ESP32-C3', env: 'esp32c3', set: {}, image: 'boards/generic.svg' },
+  { id: 'solar', name: 'WeSense solar node', env: 'esp32c6', set: { beetle_c6: '0', battery: '1' }, image: 'boards/generic.svg' },
+  { id: 'c6', name: 'ESP32-C6 (generic)', env: 'esp32c6', set: { beetle_c6: '0' }, image: 'boards/generic.svg' },
+  { id: 'beetle', name: 'DFRobot Beetle ESP32-C6', env: 'esp32c6', set: { beetle_c6: '1' }, image: 'boards/generic.svg' },
 ];
 
 // Set by the board list, so not shown as questions.

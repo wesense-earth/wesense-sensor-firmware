@@ -1,33 +1,84 @@
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
-main { max-width: 80rem; margin: 2rem auto; padding: 0 1.5rem; }
-main > p, main > label { max-width: 40rem; }
-/* As many columns as fit; one on a phone. */
+/* Colours, type and radii from the WeSense brand guide (wesense-media/BRANDING.md) */
+:root {
+  color-scheme: light;
+  --bg: #FAFAF5; --surface: #E8E4DD; --text: #1A1A18; --muted: #3D3D38; --line: #C7C1B7;
+  --brand: #2D6A4F; --brand-hover: #1B4332; --on-brand: #FAFAF5; --accent: #D4A017; --error: #B33A3A; --tint: rgba(45,106,79,.08);
+  --head: 'DM Sans', system-ui, sans-serif; --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --md-sys-color-primary: var(--brand);   /* the installer window */
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1A1A18; --surface: #3D3D38; --text: #E8E4DD; --muted: #C7C1B7; --line: #3D3D38;
+  --brand: #52B788; --brand-hover: #B7E4C7; --on-brand: #1A1A18; --accent: #F2CC8F; --tint: rgba(82,183,136,.12);
+}
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1rem/1.6 Inter, system-ui, sans-serif; }
+main { margin: 2rem auto; padding: 0 clamp(1rem, 4vw, 3rem); }
+h1, h2, h3, summary, legend { font-family: var(--head); font-weight: 700; }
+h1 { font-size: 2.5rem; line-height: 1.2; margin: 0; }
+h2 { font-size: 2rem; line-height: 1.25; margin: 2.5rem 0 .5rem; }
+h3 { font-size: 1.5rem; line-height: 1.3; margin: .75rem 0 .25rem; }
+main > h1, main > .lead { text-align: center; }
+main > h2, main > p { max-width: 40rem; }
+main > .lead { max-width: none; color: var(--muted); }
+a { color: var(--brand); }
+
+button { padding: .5rem 1rem; font: 500 1rem Inter, system-ui, sans-serif; color: var(--on-brand); background: var(--brand); border: 1px solid var(--brand); border-radius: 4px; cursor: pointer; }
+button:hover { background: var(--brand-hover); border-color: var(--brand-hover); }
+button:disabled { background: transparent; border-color: var(--line); color: var(--muted); opacity: .6; cursor: default; }
+button.quiet, button.choice { background: transparent; color: var(--brand); }
+button.quiet:hover, button.choice:hover { background: var(--tint); }
+
+/* 1, 2, 3 */
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1.5rem; margin: 2rem auto; max-width: 70rem; }
+.step { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 2rem 1.25rem 1rem; background: var(--surface); border: 2px solid transparent; border-radius: 8px; }
+.step.current { border-color: var(--brand); }
+.step p { margin: 0; color: var(--muted); font-size: .875rem; }
+.step > button, .step esp-web-install-button { margin-top: 1rem; }
+.number { position: absolute; top: .75rem; left: .75rem; width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; font: 700 1rem var(--head); border: 1px solid var(--line); }
+.current .number { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.icon, #device-image { width: 96px; height: 96px; }
+.icon { fill: none; stroke: var(--brand); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+dialog { max-width: min(52rem, 92vw); padding: 1.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h3 { margin-top: 0; }
+.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .75rem; width: min(46rem, 80vw); margin-bottom: 1rem; }
+button.choice { display: flex; flex-direction: column; align-items: center; gap: .5rem; border-color: var(--line); color: var(--text); border-radius: 8px; }
+button.choice.row { flex-direction: row; justify-content: space-between; width: 100%; margin: .5rem 0; }
+#version-list { width: min(28rem, 80vw); margin-bottom: 1rem; }
+
+/* Settings: as many columns as fit, one on a phone */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); gap: 0 1.5rem; align-items: start; }
 label { display: block; margin: .75rem 0; }
-input:not([type=checkbox]), select { display: block; width: 100%; box-sizing: border-box; padding: .4rem; font: inherit; }
-button { padding: .5rem 1rem; font: inherit; cursor: pointer; }
-fieldset, details { margin: 1rem 0; }
-#status { font-weight: 600; position: sticky; bottom: 0; background: var(--bg); padding: .75rem 0; margin: 0; }
+input:not([type=checkbox]), select { display: block; width: 100%; box-sizing: border-box; padding: .4rem; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+input[type=checkbox] { accent-color: var(--brand); }
+fieldset, details { margin: 1rem 0; border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; }
+legend { font-size: 1.25rem; padding: 0 .25rem; }
+summary { cursor: pointer; font-size: 1.25rem; }
+small { display: block; font-size: .875rem; color: var(--muted); }
+#status { font-weight: 500; position: sticky; bottom: 0; background: var(--bg); padding: .75rem 0; margin: 0; max-width: none; }
 #status:empty { display: none; }
-small { display: block; opacity: .75; }
-summary { cursor: pointer; font-weight: 600; }
-dialog { max-width: 34rem; }
 #changes { max-height: 50vh; overflow: auto; overflow-wrap: anywhere; }
-#log { max-height: 15rem; overflow: auto; white-space: pre-wrap; font-size: .8rem; }
-.pending { border-left: .25rem solid orange; padding-left: .5rem; }
-.pending::after { content: "Not on the board yet"; display: block; color: orange; font-size: .8rem; }
+.pending { border-left: .25rem solid var(--accent); padding-left: .5rem; }
+.pending::after { content: "Not on the board yet"; display: block; color: var(--accent); font-size: .875rem; }
 
-/* Site colours and header, matching wesense.earth */
-:root { color-scheme: light; --bg: #FAFAF5; --text: #1A1A18; --brand: #2D6A4F; --line: #C7C1B7; --tint: rgba(45,106,79,.08); }
-:root[data-theme="dark"] { color-scheme: dark; --bg: #1A1A18; --text: #E8E4DD; --brand: #52B788; --line: #3D3D38; --tint: rgba(82,183,136,.12); }
-body { margin: 0; background: var(--bg); color: var(--text); }
-a { color: var(--brand); }
+/* Board messages */
+.log-tools { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.log-tools label { margin: .5rem 0; }
+#log { height: 20rem; overflow-y: scroll; resize: vertical; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: .75rem; background: #1E3A3A; color: #E8E4DD; border-radius: 4px; font: 400 .875rem/1.5 var(--mono); }
+#log.big { height: 75vh; }
+#log::-webkit-scrollbar { width: 14px; }   /* always visible, also where the system hides scroll bars */
+#log::-webkit-scrollbar-thumb { background: #7FB8B2; border-radius: 7px; border: 3px solid #1E3A3A; }
+
+/* Site header, matching wesense.earth */
 .site { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 64px; padding: 0 1.5rem; border-bottom: 1px solid var(--line); font: 500 14px 'DM Sans', system-ui, sans-serif; }
 .site a { color: var(--text); text-decoration: none; padding: 0 9px; opacity: .8; }
 .site a:hover { color: var(--brand); opacity: 1; }
 .site .brand { display: flex; align-items: center; gap: 10px; padding: 0; margin-right: 26px; opacity: 1; font-size: 18px; font-weight: 700; color: var(--brand); }
 .site .app { display: flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 4px; background: var(--tint); color: var(--brand); font-weight: 600; opacity: 1; }
 .site .sep { color: var(--line); font-size: 18px; margin: 0 6px 0 10px; }
-.site button { margin-left: auto; padding: .25rem .5rem; background: none; border: 1px solid var(--line); border-radius: 4px; }
+.site button, .site button:hover { margin-left: auto; padding: .25rem .5rem; background: none; border: 1px solid var(--line); }
 #theme::before { content: "🌙"; }
 :root[data-theme="dark"] #theme::before { content: "☀️"; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+#log::-webkit-resizer { background: #7FB8B2; }

@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css">
 <script type="module" src="esp-web-tools/install-button.js"></script>
 <script type="module" src="settings.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono&display=swap" rel="stylesheet">
   <script>
     // wesense.earth remembers the theme under this key; this page shares it
     document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
@@ -40,22 +40,49 @@
   </header>
 <main>
   <h1>WeSense flasher</h1>
-  <p>Put WeSense firmware on an ESP32 board and set it up, using Chrome or Edge on a computer.</p>
+  <p class="lead">Put WeSense firmware on an ESP32 board, straight from Chrome or Edge on a computer.</p>
 
-  <h2>1. Your board</h2>
-  <label>Board
-    <select id="board"></select>
-  </label>
+  <div class="steps">
+    <section class="step" id="step-device">
+      <span class="number">1</span>
+      <img id="device-image" src="boards/generic.svg" alt="" width="96" height="96">
+      <button id="pick-device" type="button">Select device</button>
+      <h3>Device</h3>
+      <p>Choose the board you have.</p>
+    </section>
+    <section class="step" id="step-firmware">
+      <span class="number">2</span>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6m-3-3 3 3 3-3"/></svg>
+      <button id="pick-firmware" type="button" disabled>Select firmware</button>
+      <h3>Firmware</h3>
+      <p>Choose a version: production, beta or alpha.</p>
+    </section>
+    <section class="step" id="step-flash">
+      <span class="number">3</span>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      <button id="no-flash" type="button" disabled>Flash</button>
+      <esp-web-install-button id="install" hidden>
+        <button slot="activate">Flash</button>
+        <span slot="unsupported">This browser cannot talk to USB devices. Use Chrome or Edge on a computer.</span>
+        <span slot="not-allowed">Open this page over https.</span>
+      </esp-web-install-button>
+      <h3>Flash</h3>
+      <p>Connect the board by USB and unplug any others. Settings on the board are kept unless you choose to erase it.</p>
+    </section>
+  </div>
 
-  <h2>2. Install the firmware</h2>
-  <p>Connect the board by USB and unplug any other boards: they can look identical in the port list. Settings already on the board are kept unless you choose to erase it.</p>
-  <esp-web-install-button id="install" hidden>
-    <button slot="activate">Install firmware</button>
-    <span slot="unsupported">This browser cannot talk to USB devices. Use Chrome or Edge on a computer.</span>
-    <span slot="not-allowed">Open this page over https.</span>
-  </esp-web-install-button>
+  <dialog id="devices">
+    <h3>Select your device</h3>
+    <div class="choices" id="device-list"></div>
+    <form method="dialog"><button class="quiet">Cancel</button></form>
+  </dialog>
+  <dialog id="versions">
+    <h3>Select firmware</h3>
+    <div id="version-list"></div>
+    <form method="dialog"><button class="quiet">Cancel</button></form>
+  </dialog>
 
-  <h2>3. Settings</h2>
+  <h2>Settings</h2>
   <p>Close the installer window first, then connect. A board that is starting can take a minute to answer.</p>
   <button id="connect" type="button">Connect to the board</button>
   <form id="settings" hidden>
@@ -71,7 +98,11 @@
   </form>
   <details id="log-box" hidden>
     <summary>Messages from the board</summary>
-    <pre id="log"></pre>
+    <div class="log-tools">
+      <label class="inline"><input type="checkbox" id="autoscroll" checked> Autoscroll</label>
+      <button id="log-size" type="button" class="quiet">Bigger window</button>
+    </div>
+    <pre id="log" tabindex="0"></pre>
   </details>
   <p id="status" role="status"></p>
 
