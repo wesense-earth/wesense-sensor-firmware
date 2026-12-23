@@ -10,7 +10,9 @@ const el = (tag, props = {}, ...children) => {
 const say = (text) => { $('status').textContent = text; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CACHE = 'wesense.settings';
-let writer, lines = [], original = {}, regions;
+let lines = [], original = {}, regions;
+let link = null;       // the open connection to a board
+let flashed = null;    // the port just flashed, so connecting afterwards does not ask again
 let need = '';   // the setting a starting board last said it lacks
 
 // ---- Steps 1 to 3: device, firmware, flash ----
@@ -18,17 +20,19 @@ let boardId = '', version = '';
 const board = () => BOARDS.find((b) => b.id === boardId);
 
 function step() {
-  $('pick-firmware').disabled = !board();
   const ready = Boolean(board() && version);
-  $('install').hidden = !ready;
-  $('no-flash').hidden = ready;
-  if (ready) $('install').manifest = `firmware/${version}/manifest-${board().env}.json`;
-  for (const [id, current] of [['step-device', !board()], ['step-firmware', Boolean(board() && !version)], ['step-flash', ready]]) $(id).classList.toggle('current', current);
+  $('pick-firmware').disabled = !board();
+  $('flash').disabled = !ready;
+  $('flash').hidden = false;
+  $('flash-options').hidden = true;
+  const current = flashed ? 'step-settings' : !board() ? 'step-device' : !version ? 'step-firmware' : 'step-flash';
+  for (const id of ['step-device', 'step-firmware', 'step-flash', 'step-settings']) $(id).classList.toggle('current', id === current);
 }
 
 function chooseBoard(id) {
   if (!BOARDS.some((b) => b.id === id)) return;
   boardId = id;
+  flashed = null;
   $('pick-device').textContent = board().name;
   $('device-image').src = board().image;
   step();
@@ -56,6 +60,7 @@ async function listVersions() {
       const choice = el('button', { type: 'button', className: 'choice row' }, v.version, el('small', {}, v === versions[0] ? `${v.date}, newest` : v.date));
       choice.addEventListener('click', () => {
         version = v.version;
+        flashed = null;
         $('pick-firmware').textContent = version;
         $('versions').close();
         step();
@@ -187,24 +192,69 @@ $('log-size').addEventListener('click', () => {
   follow();
 });
 
-// ---- Serial ----
-async function readLines(port) {
-  const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+// ---- Connection ----
+function log(text) {
+  $('log').textContent = ($('log').textContent + text).slice(-200000);
+  follow();
+}
+
+function showLog() {
+  $('log-box').hidden = false;
+  $('log-box').open = true;
+  $('restart').disabled = $('disconnect').disabled = !link;
+}
+
+function usb() {
+  if (!navigator.serial) throw new Error('this browser cannot talk to USB devices; use Brave, Firefox, Edge, Opera or Chrome on a computer');
+  return navigator.serial;
+}
+
+async function readLines(reader) {
+  const decoder = new TextDecoder();
   let pending = '';
   for (;;) {
     const { value, done } = await reader.read();
     if (done) return;
-    const parts = (pending + value).split(/\r?\n/);
+    const parts = (pending + decoder.decode(value, { stream: true })).split(/\r?\n/);
     pending = parts.pop();
     for (const line of parts) {
       if (line.startsWith('cfg need ')) need = line.split(' ')[2];
       if (line.startsWith('cfg ')) lines.push(line);
     }
     // Everything the board prints, so there is always something to see.
-    const log = $('log');
-    log.textContent = (log.textContent + parts.map((l) => `${l}\n`).join('')).slice(-200000);
-    follow();
+    log(parts.map((l) => `${l}\n`).join(''));
   }
+}
+
+async function openLink() {
+  if (link) return;
+  const port = flashed ?? await usb().requestPort();
+  try {
+    await port.open({ baudRate: 115200 });
+  } catch (e) {
+    flashed = null;
+    throw new Error(`that port would not open (${e.message}). Close anything else using it, then try again`);
+  }
+  const mine = link = { port, reader: port.readable.getReader(), writer: port.writable.getWriter() };
+  mine.reading = readLines(mine.reader).catch(() => {}).finally(() => {
+    mine.reader.releaseLock();
+    if (link === mine) closeLink().then(() => say('The board was disconnected.'));
+  });
+  showLog();
+}
+
+// Frees the port, and drops the settings form: it showed a board that is no longer connected.
+async function closeLink() {
+  if (!link) return;
+  const { port, reader, writer, reading } = link;
+  link = null;
+  await reader.cancel().catch(() => {});   // already errored if the board was unplugged
+  await reading;
+  writer.releaseLock();
+  await port.close().catch(() => {});
+  $('settings').hidden = true;
+  $('connect').hidden = false;
+  showLog();
 }
 
 // Sends one command; resolves with the reply lines once "cfg ok" arrives.
@@ -214,7 +264,8 @@ async function command(text, tries = 1, wait = 30000, waiting = () => {}) {   //
   for (let attempt = 0; attempt < tries; attempt++) {
     waiting(Math.round(attempt * wait / 1000));
     lines = [];
-    await writer.write(new TextEncoder().encode(`wesense ${text}\n`));
+    if (!link) throw new Error('the board is not connected');
+    await link.writer.write(new TextEncoder().encode(`wesense ${text}\n`));
     for (const end = Date.now() + wait; Date.now() < end; await sleep(50)) {
       const error = lines.find((l) => l.startsWith('cfg error'));
       if (error) throw new Error(error.slice(10));
@@ -224,16 +275,10 @@ async function command(text, tries = 1, wait = 30000, waiting = () => {}) {   //
   throw new Error('the board did not answer');
 }
 
-$('connect').addEventListener('click', async () => {
+async function connect() {
   try {
-    if (!navigator.serial) throw new Error('this browser cannot talk to USB devices; use Brave, Firefox, Edge, Opera or Chrome on a computer');
     regions ??= await (await fetch('regions.json')).json();
-    const port = await navigator.serial.requestPort();
-    await port.open({ baudRate: 115200 });
-    writer = port.writable.getWriter();
-    readLines(port).catch(() => say('Disconnected. Reload the page to connect again.'));
-    $('log-box').hidden = false;
-    $('log-box').open = true;
+    await openLink();
     const reply = await command('get', 60, 3000, (s) => say(`Waiting for the board to answer (${s} s). A starting board can take a minute or two.`));
     await sleep(500);
     const values = {};
@@ -251,19 +296,110 @@ $('connect').addEventListener('click', async () => {
     mark();
     say(`Connected: ${info}. The form shows what is on the board; passwords and keys show only as set or not set.`
       + (filled ? ` Highlighted: ${filled} field(s) filled in from last time, not on the board until you save.` : ''));
+    $('settings').scrollIntoView({ behavior: 'smooth' });
   } catch (e) {
     say(`Could not connect: ${e.message}`);
+  }
+}
+$('connect').addEventListener('click', connect);
+
+$('logs').addEventListener('click', async () => {
+  try {
+    await openLink();
+    showLog();
+    $('log-box').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) {
+    say(`Could not connect: ${e.message}`);
+  }
+});
+$('disconnect').addEventListener('click', async () => { await closeLink(); say('Disconnected.'); });
+$('restart').addEventListener('click', async () => {
+  // The reset line, as pressing the board's reset button: works even if the firmware is not answering.
+  await link.port.setSignals({ dataTerminalReady: false, requestToSend: true });
+  await sleep(100);
+  await link.port.setSignals({ requestToSend: false });
+});
+$('download-log').addEventListener('click', () => download('wesense-board-log.txt', $('log').textContent, 'text/plain'));
+
+// ---- Flashing ----
+$('flash').addEventListener('click', () => {
+  $('flash').hidden = true;
+  $('flash-options').hidden = false;
+});
+$('flash-now').addEventListener('click', () => {
+  $('flash-summary').textContent = `${version} will be written to your ${board().name}`
+    + (link ? ', the board that is connected now.' : '. Your browser will then ask which port it is on.')
+    + ($('erase').checked ? ' Everything on it is erased first, saved settings included.' : ' Its saved settings are kept.');
+  $('confirm-flash').showModal();
+});
+
+async function fetchOk(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} could not be downloaded`);
+  return response;
+}
+
+$('flash-yes').addEventListener('click', async () => {
+  $('confirm-flash').close();
+  const busy = ['pick-device', 'pick-firmware', 'flash-now', 'connect', 'logs'];
+  try {
+    const port = link ? link.port : await usb().requestPort();   // asked straight from the click, as browsers require
+    for (const id of busy) $(id).disabled = true;
+    await closeLink();
+    $('progress').hidden = false;
+    $('progress').value = 0;
+    showLog();
+    say('Downloading the firmware...');
+    const base = `firmware/${version}/`;
+    const build = (await (await fetchOk(`${base}manifest-${board().env}.json`)).json()).builds[0];
+    const fileArray = await Promise.all(build.parts.map(async (part) =>
+      ({ address: part.offset, data: new Uint8Array(await (await fetchOk(base + part.path)).arrayBuffer()) })));
+    const { ESPLoader, Transport } = await import('./esptool.js');
+    const transport = new Transport(port, false);
+    try {
+      say('Connecting to the board...');
+      const terminal = { clean() {}, write: log, writeLine: (t) => log(`${t}\n`) };
+      const loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200, terminal });
+      await loader.main();
+      if (loader.chip.CHIP_NAME !== build.chipFamily) {
+        await loader.after('hard_reset');
+        throw new Error(`this board is an ${loader.chip.CHIP_NAME}, but you chose ${board().name}. Nothing was written`);
+      }
+      const total = fileArray.reduce((sum, f) => sum + f.data.length, 0);
+      await loader.writeFlash({
+        fileArray, flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep', eraseAll: $('erase').checked, compress: true,
+        reportProgress: (index, written, size) => {
+          const before = fileArray.slice(0, index).reduce((sum, f) => sum + f.data.length, 0);
+          $('progress').value = (before + fileArray[index].data.length * written / size) / total;
+          say(`Flashing: ${Math.round($('progress').value * 100)}%. Keep the board plugged in.`);
+        },
+      });
+      await loader.after('hard_reset');
+    } finally {
+      await transport.disconnect();
+    }
+    flashed = port;
+    step();
+    say(`Flashed ${version}. Now step 4: connect to the board to check or change its settings.`);
+  } catch (e) {
+    step();
+    say(`Flashing did not finish: ${e.message}.`);
+  } finally {
+    $('progress').hidden = true;
+    for (const id of busy) $(id).disabled = false;
+    $('pick-firmware').disabled = !board();
   }
 });
 
 $('settings').addEventListener('input', () => { remember(); mark(); });
 $('keep').addEventListener('change', remember);
 
-$('save-file').addEventListener('click', () => {
-  const link = el('a', { download: 'wesense-settings.json', href: URL.createObjectURL(new Blob([JSON.stringify(collect(), null, 2)], { type: 'application/json' })) });
-  link.click();
-  URL.revokeObjectURL(link.href);
-});
+function download(name, text, type) {
+  const anchor = el('a', { download: name, href: URL.createObjectURL(new Blob([text], { type })) });
+  anchor.click();
+  URL.revokeObjectURL(anchor.href);
+}
+$('save-file').addEventListener('click', () => download('wesense-settings.json', JSON.stringify(collect(), null, 2), 'application/json'));
 
 // An on-page list rather than confirm(), which browsers cut short: every change can be scrolled to.
 function confirmChanges(keys, values) {

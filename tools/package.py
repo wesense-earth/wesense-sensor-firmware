@@ -109,7 +109,6 @@ def site(releases, out):
                 shutil.copy(files / part["path"], target / part["path"])
             # one manifest per chip, so the installer refuses any other
             manifest = {"name": "WeSense sensor", "version": version,
-                        "new_install_prompt_erase": True,   # so settings survive unless the owner ticks erase
                         "builds": [{"chipFamily": BOARDS[board], "parts": parts}]}
             (target / f"manifest-{board}.json").write_text(json.dumps(manifest, indent=2) + "\n")
         built = int((files / "build.txt").read_text())
@@ -117,8 +116,9 @@ def site(releases, out):
                                  "date": time.strftime("%Y-%m-%d", time.gmtime(built))}))
     newest_first = [entry for _, entry in sorted(versions, key=lambda v: v[0], reverse=True)]
     (out / "versions.json").write_text(json.dumps(newest_first, indent=2) + "\n")
-    tools = out / "esp-web-tools"
-    shutil.copytree(REPO / "node_modules" / "esp-web-tools" / "dist" / "web", tools, dirs_exist_ok=True)
+    library = REPO / "node_modules" / "esptool-js"   # Espressif's flasher, Apache-2.0
+    shutil.copy(library / "bundle.js", out / "esptool.js")
+    shutil.copy(library / "LICENSE", out / "esptool.LICENSE")
 
 
 if __name__ == "__main__":

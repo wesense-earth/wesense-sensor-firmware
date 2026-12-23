@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WeSense flasher</title>
 <link rel="stylesheet" href="style.css">
-<script type="module" src="esp-web-tools/install-button.js"></script>
 <script type="module" src="settings.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono&display=swap" rel="stylesheet">
   <script>
@@ -61,14 +60,24 @@
     <section class="step" id="step-flash">
       <span class="number">3</span>
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-      <button id="no-flash" type="button" disabled>Flash</button>
-      <esp-web-install-button id="install" hidden>
-        <button slot="activate">Flash</button>
-        <span slot="unsupported">This browser cannot talk to USB devices. Use Brave, Firefox, Edge, Opera or Chrome on a computer.</span>
-        <span slot="not-allowed">Open this page over https.</span>
-      </esp-web-install-button>
+      <button id="flash" type="button" disabled>Flash</button>
+      <div id="flash-options" hidden>
+        <label class="inline"><input type="checkbox" id="erase"> Erase everything first, saved settings included</label>
+        <button id="flash-now" type="button">Flash now</button>
+      </div>
+      <progress id="progress" max="1" value="0" hidden></progress>
       <h3>Flash</h3>
-      <p>Connect the board by USB and unplug any others. Settings on the board are kept unless you choose to erase it.</p>
+      <p>Connect the board by USB and unplug any others. Its settings are kept unless you erase it.</p>
+    </section>
+    <section class="step" id="step-settings">
+      <span class="number">4</span>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      <div class="buttons">
+        <button id="connect" type="button">Connect to the board</button>
+        <button id="logs" type="button" class="quiet">Logs</button>
+      </div>
+      <h3>Settings</h3>
+      <p>After flashing, connect to send the board your WiFi, location and other settings. A starting board can take a minute to answer.</p>
     </section>
   </div>
 
@@ -83,10 +92,8 @@
     <form method="dialog"><button class="quiet">Cancel</button></form>
   </dialog>
 
-  <h2>Settings</h2>
-  <p>Close the installer window first, then connect. A board that is starting can take a minute to answer.</p>
-  <button id="connect" type="button">Connect to the board</button>
   <form id="settings" hidden>
+    <h2>Settings</h2>
     <div id="fields"></div>
     <button type="submit" id="save">Save and restart the board</button>
     <fieldset>
@@ -101,11 +108,25 @@
     <summary>Messages from the board</summary>
     <div class="log-tools">
       <label class="inline"><input type="checkbox" id="autoscroll" checked> Autoscroll</label>
-      <button id="log-size" type="button" class="quiet">Bigger window</button>
+      <div class="buttons">
+        <button id="restart" type="button" class="quiet">Restart board</button>
+        <button id="download-log" type="button" class="quiet">Download log</button>
+        <button id="disconnect" type="button" class="quiet">Disconnect</button>
+        <button id="log-size" type="button" class="quiet">Bigger window</button>
+      </div>
     </div>
     <pre id="log" tabindex="0"></pre>
   </details>
   <p id="status" role="status"></p>
+
+  <dialog id="confirm-flash">
+    <h3>Flash this board?</h3>
+    <p id="flash-summary"></p>
+    <form method="dialog" class="buttons">
+      <button value="no" class="quiet" autofocus>Cancel</button>
+      <button id="flash-yes" type="button">Flash</button>
+    </form>
+  </dialog>
 
   <dialog id="confirm">
     <form method="dialog">

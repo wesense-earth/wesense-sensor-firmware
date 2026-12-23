@@ -4,7 +4,6 @@
   --bg: #FAFAF5; --surface: #E8E4DD; --text: #1A1A18; --muted: #3D3D38; --line: #C7C1B7;
   --brand: #2D6A4F; --brand-hover: #1B4332; --on-brand: #FAFAF5; --accent: #D4A017; --error: #B33A3A; --tint: rgba(45,106,79,.08);
   --head: 'DM Sans', system-ui, sans-serif; --mono: 'JetBrains Mono', ui-monospace, monospace;
-  --md-sys-color-primary: var(--brand);   /* the installer window */
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -29,11 +28,14 @@ button.quiet, button.choice { background: transparent; color: var(--brand); }
 button.quiet:hover, button.choice:hover { background: var(--tint); }
 
 /* 1, 2, 3 */
-.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1.5rem; margin: 2rem auto; max-width: 70rem; }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1.5rem; margin: 2rem auto; max-width: 85rem; }
 .step { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 2rem 1.25rem 1rem; background: var(--surface); border: 2px solid transparent; border-radius: 8px; }
 .step.current { border-color: var(--brand); }
 .step p { margin: 0; color: var(--muted); font-size: .875rem; }
-.step > button, .step esp-web-install-button { margin-top: 1rem; }
+.step > button, .step > .buttons, #flash-options { margin-top: 1rem; }
+.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+#flash-options label { font-size: .875rem; }
+progress { width: 100%; margin-top: 1rem; accent-color: var(--brand); }
 .number { position: absolute; top: .75rem; left: .75rem; width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; font: 700 1rem var(--head); border: 1px solid var(--line); }
 .current .number { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
 .icon, #device-image { width: 96px; height: 96px; }
