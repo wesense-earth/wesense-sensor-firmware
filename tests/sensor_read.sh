@@ -18,6 +18,7 @@ static bool sample(float* v) {
   v[0] = script[i][0]; v[1] = script[i][1];
   return true;
 }
+static const float ANY[2] = {INFINITY, INFINITY};
 static void run(float a, float b, float c, int failing = -1) {
   float s[3][2] = {{a, a * 10}, {b, b * 10}, {c, c * 10}};
   for (int i = 0; i < 3; i++) { script[i][0] = s[i][0]; script[i][1] = s[i][1]; }
@@ -25,11 +26,15 @@ static void run(float a, float b, float c, int failing = -1) {
 }
 int main() {
   float out[2];
-  run(1005, 1024, 1005); assert(readMedian(sample, 2, out) && out[0] == 1005 && out[1] == 10050);  // bad read in the middle
-  run(1024, 1005, 1005); assert(readMedian(sample, 2, out) && out[0] == 1005);                     // bad read first
-  run(1005, 1005, 1024); assert(readMedian(sample, 2, out) && out[0] == 1005);                     // bad read last
-  run(1, 2, 3);          assert(readMedian(sample, 2, out) && out[0] == 2);
-  run(1, 2, 3, 1);       assert(!readMedian(sample, 2, out));                                      // one failed read fails the cycle
+  const float LIMIT[2] = {SPREAD_PRESSURE_HPA, INFINITY};
+  run(1005.0f, 1005.9f, 1005.3f); assert(readMedian(sample, LIMIT, out) && out[0] == 1005.3f);  // agreeing: middle one
+  run(1005, 1024, 1005); assert(!readMedian(sample, LIMIT, out));      // one bad read, in the middle
+  run(1024, 1005, 1005); assert(!readMedian(sample, LIMIT, out));      // first
+  run(1005, 1005, 1024); assert(!readMedian(sample, LIMIT, out));      // last
+  run(1024, 1024, 1005); assert(!readMedian(sample, LIMIT, out));      // two bad reads cannot outvote the good one
+  run(1005, NAN, 1005);  assert(!readMedian(sample, LIMIT, out));
+  run(1, 2, 3);          assert(readMedian(sample, ANY, out) && out[0] == 2 && out[1] == 20);
+  run(1, 2, 3, 1);       assert(!readMedian(sample, ANY, out));        // one failed read fails the cycle
 
   SensorHealth h;
   for (int i = 0; i < MAX_START_ATTEMPTS - 1; i++) { startFailed(h); assert(!h.gaveUp); }
