@@ -281,6 +281,7 @@ async function connect(done = '') {
   try {
     regions ??= await (await fetch('regions.json')).json();
     await openLink();
+    $('status').scrollIntoView({ behavior: 'smooth', block: 'center' });
     const reply = await command('get', 60, 3000, (s) => say(`${done}Waiting for the board to answer (${s} s). It can take a moment for the board to restart.`));
     await sleep(500);
     const values = {};

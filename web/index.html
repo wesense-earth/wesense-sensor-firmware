@@ -92,6 +92,8 @@
     <form method="dialog"><button class="quiet">Cancel</button></form>
   </dialog>
 
+  <p id="status" role="status"></p>
+
   <form id="settings" hidden>
     <h2>Settings</h2>
     <div id="fields"></div>
@@ -105,7 +107,7 @@
     </fieldset>
   </form>
   <details id="log-box" hidden>
-    <summary>Messages from the board</summary>
+    <summary>Serial console</summary>
     <div class="log-tools">
       <label class="inline"><input type="checkbox" id="autoscroll" checked> Autoscroll</label>
       <div class="buttons">
@@ -117,7 +119,6 @@
     </div>
     <pre id="log" tabindex="0"></pre>
   </details>
-  <p id="status" role="status"></p>
 
   <dialog id="confirm-flash">
     <h3>Flash this board?</h3>
