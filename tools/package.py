@@ -113,7 +113,7 @@ def site(releases, out):
             (target / f"manifest-{board}.json").write_text(json.dumps(manifest, indent=2) + "\n")
         built = int((files / "build.txt").read_text())
         versions.append((built, {"version": version, "channel": channel(version),
-                                 "date": time.strftime("%Y-%m-%d", time.gmtime(built))}))
+                                 "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(built))}))
     newest_first = [entry for _, entry in sorted(versions, key=lambda v: v[0], reverse=True)]
     (out / "versions.json").write_text(json.dumps(newest_first, indent=2) + "\n")
     library = REPO / "node_modules" / "esptool-js"   # Espressif's flasher, Apache-2.0
