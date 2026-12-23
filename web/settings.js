@@ -23,7 +23,7 @@ function step() {
   $('install').hidden = !ready;
   $('no-flash').hidden = ready;
   if (ready) $('install').manifest = `firmware/${version}/manifest-${board().env}.json`;
-  for (const [id, current] of [['step-device', !board()], ['step-firmware', board() && !version], ['step-flash', ready]]) $(id).classList.toggle('current', current);
+  for (const [id, current] of [['step-device', !board()], ['step-firmware', Boolean(board() && !version)], ['step-flash', ready]]) $(id).classList.toggle('current', current);
 }
 
 function chooseBoard(id) {
