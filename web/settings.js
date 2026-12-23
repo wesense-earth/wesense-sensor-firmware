@@ -281,7 +281,7 @@ async function connect(done = '') {
   try {
     regions ??= await (await fetch('regions.json')).json();
     await openLink();
-    const reply = await command('get', 60, 3000, (s) => say(`${done}Waiting for the board to start (${s} s). This can take a minute or two.`));
+    const reply = await command('get', 60, 3000, (s) => say(`${done}Waiting for the board to answer (${s} s). It can take a moment for the board to restart.`));
     await sleep(500);
     const values = {};
     let info = '';
