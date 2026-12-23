@@ -7,10 +7,38 @@
 <link rel="stylesheet" href="style.css">
 <script type="module" src="esp-web-tools/install-button.js"></script>
 <script type="module" src="settings.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    // wesense.earth remembers the theme under this key; this page shares it
+    document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
+    addEventListener('click', e => {
+      if (e.target.id !== 'theme') return;
+      const d = document.documentElement.dataset;
+      d.theme = d.theme === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('theme', d.theme);
+    });
+  </script>
 </head>
 <body>
+  <!-- The same menu as wesense.earth, the map and the docs: change all four together -->
+  <header class="site">
+    <a class="brand" href="https://wesense.earth/"><img src="https://wesense.earth/logos/logo-mark.png" alt="" width="32" height="32">WeSense</a>
+    <a class="app" href="https://map.wesense.earth/#dashboard">Dashboard</a>
+    <a class="app" href="https://map.wesense.earth/#map">Map</a>
+    <a class="app" href="https://map.wesense.earth/#stats">Stats</a>
+    <span class="sep" aria-hidden="true">|</span>
+    <a href="https://wesense.earth/">Home</a>
+    <a href="https://wesense.earth/#mission">Mission</a>
+    <a href="https://wesense.earth/#why">The Why</a>
+    <a href="https://wesense.earth/#how">How It Works</a>
+    <a href="https://wesense.earth/#vision">Vision</a>
+    <a href="https://wesense.earth/#roadmap">Roadmap</a>
+    <a href="https://wesense.earth/#contribute">Contribute</a>
+    <a href="https://wesense.earth/flasher/">Flasher</a>
+    <a href="https://docs.wesense.earth">Docs</a>
+    <button id="theme" type="button" aria-label="Toggle dark mode"></button>
+  </header>
 <main>
-  <nav><a href="https://wesense.earth/">WeSense</a> · <a href="https://map.wesense.earth/">Map</a> · <a href="https://docs.wesense.earth">Docs</a></nav>
   <h1>WeSense flasher</h1>
   <p>Put WeSense firmware on an ESP32 board and set it up, using Chrome or Edge on a computer.</p>
 

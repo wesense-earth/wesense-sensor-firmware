@@ -7,7 +7,7 @@ label { display: block; margin: .75rem 0; }
 input:not([type=checkbox]), select { display: block; width: 100%; box-sizing: border-box; padding: .4rem; font: inherit; }
 button { padding: .5rem 1rem; font: inherit; cursor: pointer; }
 fieldset, details { margin: 1rem 0; }
-#status { font-weight: 600; position: sticky; bottom: 0; background: Canvas; padding: .75rem 0; margin: 0; }
+#status { font-weight: 600; position: sticky; bottom: 0; background: var(--bg); padding: .75rem 0; margin: 0; }
 #status:empty { display: none; }
 small { display: block; opacity: .75; }
 summary { cursor: pointer; font-weight: 600; }
@@ -16,3 +16,18 @@ dialog { max-width: 34rem; }
 #log { max-height: 15rem; overflow: auto; white-space: pre-wrap; font-size: .8rem; }
 .pending { border-left: .25rem solid orange; padding-left: .5rem; }
 .pending::after { content: "Not on the board yet"; display: block; color: orange; font-size: .8rem; }
+
+/* Site colours and header, matching wesense.earth */
+:root { color-scheme: light; --bg: #FAFAF5; --text: #1A1A18; --brand: #2D6A4F; --line: #C7C1B7; --tint: rgba(45,106,79,.08); }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #1A1A18; --text: #E8E4DD; --brand: #52B788; --line: #3D3D38; --tint: rgba(82,183,136,.12); }
+body { margin: 0; background: var(--bg); color: var(--text); }
+a { color: var(--brand); }
+.site { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 64px; padding: 0 1.5rem; border-bottom: 1px solid var(--line); font: 500 14px 'DM Sans', system-ui, sans-serif; }
+.site a { color: var(--text); text-decoration: none; padding: 0 9px; opacity: .8; }
+.site a:hover { color: var(--brand); opacity: 1; }
+.site .brand { display: flex; align-items: center; gap: 10px; padding: 0; margin-right: 26px; opacity: 1; font-size: 18px; font-weight: 700; color: var(--brand); }
+.site .app { display: flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 4px; background: var(--tint); color: var(--brand); font-weight: 600; opacity: 1; }
+.site .sep { color: var(--line); font-size: 18px; margin: 0 6px 0 10px; }
+.site button { margin-left: auto; padding: .25rem .5rem; background: none; border: 1px solid var(--line); border-radius: 4px; }
+#theme::before { content: "🌙"; }
+:root[data-theme="dark"] #theme::before { content: "☀️"; }
