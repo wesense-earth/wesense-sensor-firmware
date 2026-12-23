@@ -73,7 +73,7 @@ Every reading carries an Ed25519 signature and a public key. The data is yours, 
 ## Getting started
 
 1. Connect the board to a computer by USB.
-2. Open the **[web flasher](https://wesense.earth/flasher/)** in Chrome or Edge, select your device and a firmware version, and press **Flash**.
+2. Open the **[web flasher](https://wesense.earth/flasher/)** in a [browser with Web Serial](https://caniuse.com/web-serial) such as Brave or Firefox, select your device and a firmware version, and press **Flash**.
 3. Press **Connect to the board**, fill in the settings (country, location, WiFi) and save.
 
 There is nothing to compile, and no password is built into any image. The images are also on the [releases page](https://github.com/wesense-earth/wesense-sensor-firmware/releases) for other flashing tools.

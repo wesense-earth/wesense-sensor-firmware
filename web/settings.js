@@ -226,7 +226,7 @@ async function command(text, tries = 1, wait = 30000, waiting = () => {}) {   //
 
 $('connect').addEventListener('click', async () => {
   try {
-    if (!navigator.serial) throw new Error('this browser cannot talk to USB devices; use Chrome or Edge');
+    if (!navigator.serial) throw new Error('this browser cannot talk to USB devices; use Brave, Firefox, Edge, Opera or Chrome on a computer');
     regions ??= await (await fetch('regions.json')).json();
     const port = await navigator.serial.requestPort();
     await port.open({ baudRate: 115200 });
