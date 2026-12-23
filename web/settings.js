@@ -275,11 +275,13 @@ async function command(text, tries = 1, wait = 30000, waiting = () => {}) {   //
   throw new Error('the board did not answer');
 }
 
-async function connect() {
+// `done` says what has just happened, and stays in front of the messages while the board starts.
+async function connect(done = '') {
+  $('connect').disabled = $('logs').disabled = true;
   try {
     regions ??= await (await fetch('regions.json')).json();
     await openLink();
-    const reply = await command('get', 60, 3000, (s) => say(`Waiting for the board to answer (${s} s). A starting board can take a minute or two.`));
+    const reply = await command('get', 60, 3000, (s) => say(`${done}Waiting for the board to start (${s} s). This can take a minute or two.`));
     await sleep(500);
     const values = {};
     let info = '';
@@ -294,14 +296,16 @@ async function connect() {
     const skip = values.country ? [...PER_SENSOR, ...Object.keys(values).filter((k) => values[k] !== '')] : PER_SENSOR;
     const filled = saved ? fill(saved, skip) : 0;
     mark();
-    say(`Connected: ${info}. The form shows what is on the board; passwords and keys show only as set or not set.`
+    say(`${done}The board is ready: ${info}. The form shows what is on the board; passwords and keys show only as set or not set.`
       + (filled ? ` Highlighted: ${filled} field(s) filled in from last time, not on the board until you save.` : ''));
     $('settings').scrollIntoView({ behavior: 'smooth' });
   } catch (e) {
-    say(`Could not connect: ${e.message}`);
+    say(`${done}Could not connect: ${e.message}`);
+  } finally {
+    $('connect').disabled = $('logs').disabled = false;
   }
 }
-$('connect').addEventListener('click', connect);
+$('connect').addEventListener('click', () => connect());
 
 $('logs').addEventListener('click', async () => {
   try {
@@ -342,6 +346,7 @@ async function fetchOk(url) {
 $('flash-yes').addEventListener('click', async () => {
   $('confirm-flash').close();
   const busy = ['pick-device', 'pick-firmware', 'flash-now', 'connect', 'logs'];
+  let written = false;
   try {
     const port = link ? link.port : await usb().requestPort();   // asked straight from the click, as browsers require
     for (const id of busy) $(id).disabled = true;
@@ -379,8 +384,8 @@ $('flash-yes').addEventListener('click', async () => {
       await transport.disconnect();
     }
     flashed = port;
+    written = true;
     step();
-    say(`Flashed ${version}. Now step 4: connect to the board to check or change its settings.`);
   } catch (e) {
     step();
     say(`Flashing did not finish: ${e.message}.`);
@@ -389,6 +394,10 @@ $('flash-yes').addEventListener('click', async () => {
     for (const id of busy) $(id).disabled = false;
     $('pick-firmware').disabled = !board();
   }
+  if (!written) return;
+  say(`Flashed ${version}. The board is restarting...`);
+  await sleep(2000);   // the port is not there while the board resets
+  await connect(`Flashed ${version}. `);
 });
 
 $('settings').addEventListener('input', () => { remember(); mark(); });
