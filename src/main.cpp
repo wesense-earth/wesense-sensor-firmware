@@ -1061,7 +1061,6 @@ static int lastDisplayScreenForScroll = -1;              // Track screen changes
 RTC_DATA_ATTR uint32_t rtc_bootCount = 0;            // Increments on each wake
 RTC_DATA_ATTR uint32_t rtc_wakeCount = 0;            // Wakes since cold boot
 RTC_DATA_ATTR bool rtc_deepSleepActive = false;      // True if we entered deep sleep
-RTC_DATA_ATTR bool rtc_batteryWait = false;          // True while waiting for a flat battery to charge
 
 // LoRaWAN session state (RadioLib buffer format)
 // Session in RTC (can be lost - will rejoin), nonces in NVS (must survive power loss)
@@ -7733,6 +7732,8 @@ static void noteReadResult(int i, bool ok) {
 #include "ota_update.h"
 
 // Must run before anything that takes time or power: a flat cell browns out within a second.
+// Light sleep, not deep: on a C6 with a flat cell, deep sleep never powers down and the
+// interrupt watchdog restarts the board.
 void waitIfBatteryFlat() {
   if (!BATTERY_MONITORING) return;
   int pin = BATTERY_ADC_PIN;
@@ -7745,17 +7746,20 @@ void waitIfBatteryFlat() {
 #endif
   if (pin < 0) return;
 
-  uint32_t millivolts = 0;
-  for (int i = 0; i < 16; i++) millivolts += analogReadMilliVolts(pin);
-  float volts = millivolts / 16.0 / 1000.0 * ratio;
+  bool waited = false;
+  for (;;) {
+    uint32_t millivolts = 0;
+    for (int i = 0; i < 16; i++) millivolts += analogReadMilliVolts(pin);
+    float volts = millivolts / 16.0 / 1000.0 * ratio;
+    if (!batteryMustWait(volts, waited || esp_reset_reason() == ESP_RST_BROWNOUT)) break;
 
-  rtc_batteryWait = batteryMustWait(volts, rtc_batteryWait || esp_reset_reason() == ESP_RST_BROWNOUT);
-  if (!rtc_batteryWait) return;
-
-  Serial.printf("Battery flat (%.2f V): sleeping %lu s to let it charge\n", volts, (unsigned long)BATTERY_WAIT_SECONDS);
-  Serial.flush();
-  esp_sleep_enable_timer_wakeup(BATTERY_WAIT_SECONDS * 1000000ULL);
-  esp_deep_sleep_start();
+    waited = true;
+    Serial.printf("Battery flat (%.2f V): sleeping %lu s to let it charge\n", volts, (unsigned long)BATTERY_WAIT_SECONDS);
+    Serial.flush();
+    esp_sleep_enable_timer_wakeup(BATTERY_WAIT_SECONDS * 1000000ULL);
+    esp_light_sleep_start();
+  }
+  if (waited) esp_restart();   // USB does not come back cleanly from light sleep
 }
 
 void setup() {
