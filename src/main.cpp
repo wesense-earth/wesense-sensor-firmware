@@ -7731,12 +7731,45 @@ static void noteReadResult(int i, bool ok) {
 
 #include "ota_update.h"
 
+// Must run before anything that takes time or power: a flat cell browns out within a second.
+// Light sleep, not deep: on a C6 with a flat cell, deep sleep never powers down and the
+// interrupt watchdog restarts the board.
+void waitIfBatteryFlat() {
+  if (!BATTERY_MONITORING) return;
+  int pin = BATTERY_ADC_PIN;
+  float ratio = 2.0;  // Equal resistors, as for every divider the firmware knows
+#ifdef CONFIG_IDF_TARGET_ESP32C6
+  // Only the C6 config is safe to ask for this early; others probe I2C for a power chip
+  BoardConfig board = getBoardConfig();
+  if (pin < 0) pin = board.battery_pin;
+  ratio = board.battery_ratio;
+#endif
+  if (pin < 0) return;
+
+  bool waited = false;
+  for (;;) {
+    uint32_t millivolts = 0;
+    for (int i = 0; i < 16; i++) millivolts += analogReadMilliVolts(pin);
+    float volts = millivolts / 16.0 / 1000.0 * ratio;
+    if (!batteryMustWait(volts, waited || esp_reset_reason() == ESP_RST_BROWNOUT)) break;
+
+    waited = true;
+    Serial.printf("Battery flat (%.2f V): sleeping %lu s to let it charge\n", volts, (unsigned long)BATTERY_WAIT_SECONDS);
+    Serial.flush();
+    esp_sleep_enable_timer_wakeup(BATTERY_WAIT_SECONDS * 1000000ULL);
+    esp_light_sleep_start();
+  }
+  if (waited) esp_restart();   // USB does not come back cleanly from light sleep
+}
+
 void setup() {
   // Initialize Serial with timeout to prevent hanging on standalone power
   Serial.begin(115200);
   otaBegin();   // early: a new image that hangs in setup() must still roll back
   settingsLoad();
   if (!TELNET_PASSWORD[0]) ENABLE_SECURE_TELNET = false;   // never open without a password
+  // Not while new firmware is on trial: waking is a restart, which would roll it back
+  if (!otaOnTrial) waitIfBatteryFlat();
   
   #ifdef CONFIG_IDF_TARGET_ESP32C3
     // ESP32-C3: Uses native USB-CDC, wait briefly but don't hang

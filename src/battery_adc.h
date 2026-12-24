@@ -1,8 +1,19 @@
 // Charge estimate for a single lithium cell from its voltage.
 #pragma once
+#include <stdint.h>
 
 // Below this the pin is not reading a cell (unconnected, no battery or wrong pin).
 const float BATTERY_MIN_PRESENT_V = 2.0f;
+
+// A flat cell cannot carry a start-up: the board browns out and restarts before the charger can
+// gain on it. Below STOP the board sleeps; once it has stopped it waits for RESUME.
+const float BATTERY_STOP_V = 3.40f;
+const float BATTERY_RESUME_V = 3.60f;
+const uint32_t BATTERY_WAIT_SECONDS = 300;
+
+inline bool batteryMustWait(float volts, bool recovering) {
+  return volts >= BATTERY_MIN_PRESENT_V && volts < (recovering ? BATTERY_RESUME_V : BATTERY_STOP_V);
+}
 
 // shortcut: resting-voltage table, reads high while charging and low under load; use a fuel gauge if that matters.
 inline float batteryPercentFromVolts(float volts) {
