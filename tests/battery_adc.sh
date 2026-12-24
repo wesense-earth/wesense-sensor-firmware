@@ -19,6 +19,12 @@ int main() {
     assert(batteryPercentFromVolts(4.35f) == 100);
     for (int mv = 3000; mv < 4300; mv++)
         assert(batteryPercentFromVolts((mv + 1) / 1000.0f) >= batteryPercentFromVolts(mv / 1000.0f));
+    assert(!batteryMustWait(0.3f, false));   // no cell on the pin
+    assert(batteryMustWait(2.8f, false));
+    assert(batteryMustWait(3.39f, false));
+    assert(!batteryMustWait(3.40f, false));
+    assert(batteryMustWait(3.59f, true));    // recovering: wait for more than it stopped at
+    assert(!batteryMustWait(3.60f, true));
     puts("PASS  battery percent");
 }
 CPP
