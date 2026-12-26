@@ -984,6 +984,9 @@ static const LoRaWANBand_t* loraBand(uint8_t& subBand) {
   return nullptr;
 }
 
+// The fixed uplink rate, SF7 at 125 kHz. The US band numbers it differently from the rest.
+static uint8_t loraDataRate() { return strcmp(LORA_REGION, "US915") ? 5 : 3; }
+
 // RadioLib radio object pointers (will be initialized based on board type)
 SX1262* radio_sx1262 = nullptr;
 SX1276* radio_sx1276 = nullptr;
@@ -998,9 +1001,9 @@ bool lorawanJoined = false;
 bool joinAccepted = false;  // Track if we've confirmed join acceptance
 
 // LoRaWAN payload buffer
-// AU915 with dwell time (400ms): DR2=11, DR3=53, DR4=125, DR5=222 bytes
-// We use DR5 (SF7) which allows up to 222 bytes - requires good signal
-static uint8_t lorawanPayload[222]; // Max payload for DR5 AU915 with dwell time
+// Uplinks go at SF7, which carries at least 222 bytes in every band and needs a good signal.
+// Slower rates reach further but carry too little for one packet of readings.
+static uint8_t lorawanPayload[222];
 static uint8_t lorawanPayloadSize = 0;
 
 // LoRaWAN debug/status tracking
@@ -1211,9 +1214,9 @@ void initializeLoRaWAN() {
 
       // Re-apply data rate settings
       node->setADR(false);
-      int drState = node->setDatarate(5);
+      int drState = node->setDatarate(loraDataRate());
       if (drState == RADIOLIB_ERR_NONE) {
-        Serial.println(F("LoRaWAN: Data rate set to DR5 (SF7, 222 byte max)"));
+        Serial.println(F("LoRaWAN: Data rate set to SF7"));
       }
     } else {
       Serial.println(F("LoRaWAN: Session restore failed - will perform full OTAA join"));
@@ -1319,12 +1322,11 @@ void sendLoRaWANData() {
       Serial.println(F("LoRaWAN: *** JOIN SUCCESSFUL! ***"));
       Serial.println(F("LoRaWAN: Connected to TTN gateway"));
 
-      // Set data rate to DR5 AFTER joining - allows up to 222 bytes payload
-      // AU915 with dwell time: DR2=11, DR3=53, DR4=125, DR5=222 bytes
+      // Set the data rate after joining
       node->setADR(false);  // Disable ADR to keep our data rate
-      int drState = node->setDatarate(5);
+      int drState = node->setDatarate(loraDataRate());
       if (drState == RADIOLIB_ERR_NONE) {
-        Serial.println(F("LoRaWAN: Data rate set to DR5 (SF7, 222 byte max)"));
+        Serial.println(F("LoRaWAN: Data rate set to SF7"));
       } else {
         Serial.print(F("LoRaWAN: Warning - failed to set data rate, code: "));
         Serial.println(drState);
@@ -1576,11 +1578,10 @@ void sendLoRaWANData() {
 
   Serial.println(F("----------------------------------"));
 
-  // Ensure we're using highest data rate before each send
-  // AU915 with dwell time (400ms): DR2=11, DR3=53, DR4=125, DR5=222 bytes
+  // Set the data rate again before each send
   // Disable ADR to prevent automatic data rate changes
   node->setADR(false);
-  int drState = node->setDatarate(5);  // DR5 = SF7 = 222 bytes max (with dwell time)
+  int drState = node->setDatarate(loraDataRate());  // SF7
 
   // Get and print current max payload for debugging
   uint8_t maxPayload = node->getMaxPayloadLen();
