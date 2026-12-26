@@ -142,7 +142,7 @@ const uint32_t I2C_FREQUENCY = 50000;  // 50kHz for reliability
 // ONLY increment this when making changes that would break existing calibration data compatibility
 // Examples: changing calibration data format, storage structure, or calibration algorithms
 // Do NOT increment for: bug fixes, feature additions, I2C changes, or other non-calibration changes
-const char* FIRMWARE_VERSION = "v2025.12.1";
+const char* FIRMWARE_VERSION = FW_VERSION;   // the git tag, from tools/version.py
 
 // --- Ultra-Robust Calibration Persistence Configuration ---
 // Multiple protection layers for 7-day calibrations on deployed sensors
@@ -242,7 +242,7 @@ void publishSensorData(const char* topicSuffix, float value);
 void publishAllSensorsMQTT(uint32_t cycleTimestamp);  // V2 consolidated protobuf publishing
 bool shouldPublishSensorData(const String& sensorName);
 bool shouldPublishSensorData(const String& sensorName, const char* measurementType);
-void publishCommandResult(const String& status, const String& message, const String& commandPath);
+bool publishCommandResult(const String& status, const String& message, const String& commandPath);
 String getTimestamp();
 String getTimestampUTC();
 String getSensorCalibrationStatus(const String& sensorName);
@@ -1246,8 +1246,8 @@ void sendLoRaWANMetadata() {
   // metadataEncoder.addCalibration(sensor, status, method, date);
 
   // Encode metadata
-  uint8_t metadataBuffer[128];
-  size_t metadataSize = metadataEncoder.encode(metadataBuffer, sizeof(metadataBuffer));
+  uint8_t metadataBuffer[222];   // the most one uplink carries at the data rate we use
+  size_t metadataSize = metadataEncoder.encodeToFit(metadataBuffer, sizeof(metadataBuffer));
 
   if (metadataSize == 0) {
     Serial.println(F("LoRaWAN: Metadata encoding failed!"));
@@ -5564,6 +5564,7 @@ void handleSystemRestart(const String& payload) {
 
 void handleSystemStatus(const String& payload) {
   String status = "Device: " + String(deviceID) + ", ";
+  status += "Version: " FW_VERSION ", ";
   status += "WiFi: " + String(wifiConnected ? "Connected" : "Disconnected") + ", ";
   status += "MQTT: " + String(client.connected() ? "Connected" : "Disconnected") + ", ";
   status += "Uptime: " + String(millis() / 1000) + "s, ";
@@ -5595,7 +5596,7 @@ void handleCalibrationBackup(const String& payload) {
   }
   
   backupData += "\"save_time\":" + String(calibrationPrefs.getULong("save_time", 0)) + ",";
-  backupData += "\"firmware_version\":\"" + calibrationPrefs.getString("firmware_version", "unknown") + "\",";
+  backupData += "\"firmware_version\":\"" + calibrationPrefs.getString("fw_version", "unknown") + "\",";
   backupData += "\"backup_time\":" + String(getCurrentUnixTime());
   backupData += "}";
   
@@ -5603,7 +5604,10 @@ void handleCalibrationBackup(const String& payload) {
   
   // Publish backup data
   String backupTopic = String(deviceTopicPrefix) + "/diagnostic/calibration_backup";
-  client.publish(backupTopic.c_str(), backupData.c_str());
+  if (!client.publish(backupTopic.c_str(), backupData.c_str())) {
+    publishCommandResult("ERROR", "Calibration backup could not be sent", "system/calibration_backup");
+    return;
+  }
   
   publishCommandResult("SUCCESS", "Calibration data backup published to " + backupTopic, "system/calibration_backup");
 }
@@ -6084,13 +6088,13 @@ void handleBMP280Diagnostic() {
 }
 
 // Publish command result back to MQTT
-void publishCommandResult(const String& status, const String& message, const String& commandPath) {
+bool publishCommandResult(const String& status, const String& message, const String& commandPath) {
   if (!wifiConnected || !client.connected()) {
     if (ENABLE_DEBUG_OUTPUT) {
       Serial.print("Command result (MQTT offline): "); Serial.print(status);
       Serial.print(" - "); Serial.println(message);
     }
-    return;
+    return false;
   }
   
   String topic = String(deviceTopicPrefix) + "/status/command";
@@ -6102,7 +6106,7 @@ void publishCommandResult(const String& status, const String& message, const Str
     Serial.print(" - "); Serial.println(message);
   }
   
-  client.publish(topic.c_str(), payload.c_str());
+  return client.publish(topic.c_str(), payload.c_str());
 }
 
 // Subscribe to all command topics when MQTT connects
@@ -8905,6 +8909,8 @@ void setup() {
         Serial.println("MQTT: TLS enabled (ISRG Root X1 CA, valid until 2035)");
       }
       client.setClient(mqttSocket());
+      // The library default of 256 bytes silently drops full readings, discovery and command replies.
+      if (!client.setBufferSize(1024)) Serial.println("MQTT: not enough memory for the 1024 byte buffer");
 
       client.setServer(mqtt_server, mqtt_port);
       client.setKeepAlive(60);   // 60 seconds keepalive (default 15s too aggressive for sensor reading delays)

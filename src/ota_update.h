@@ -137,13 +137,33 @@ static bool otaKeySet() {
 extern const uint8_t caBundle[] asm("_binary_x509_crt_bundle_start");
 extern const uint8_t caBundleEnd[] asm("_binary_x509_crt_bundle_end");
 
+// A TLS connection checked against that bundle. The core's stop() forgets to attach the bundle but
+// still expects it, and HTTPClient calls stop() before connecting and on a redirect, so attach it
+// at each connect.
+class OtaTls : public WiFiClientSecure {
+ public:
+  int connect(const char* host, uint16_t port, int32_t timeout) override {
+    setCACertBundle(caBundle, caBundleEnd - caBundle);
+    return WiFiClientSecure::connect(host, port, timeout);
+  }
+};
+
 // Opens url for reading. GitHub redirects release downloads, so follow redirects.
-static int otaGet(HTTPClient& http, WiFiClientSecure& tls, const String& url) {
-  tls.setCACertBundle(caBundle, caBundleEnd - caBundle);
+static int otaGet(HTTPClient& http, OtaTls& tls, const String& url) {
   http.setTimeout(OTA_STALL_MS);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   if (!http.begin(tls, url)) return -1;
   return http.GET();
+}
+
+// Why a request failed. HTTPClient only says -1 for any connection or certificate problem.
+static String otaWhy(WiFiClientSecure& tls, int code) {
+  char text[100] = "none";
+  int err = tls.lastError(text, sizeof(text));
+  IPAddress ip;
+  return "HTTP " + String(code) + ", TLS " + String(err) + " " + text +
+         ", github.com " + (WiFi.hostByName("github.com", ip) ? "resolves" : "does not resolve") +
+         ", free " + String(ESP.getFreeHeap()) + " largest " + String(ESP.getMaxAllocHeap());
 }
 
 // asked: someone sent the command, so say what happened even when there is nothing to do.
@@ -159,12 +179,13 @@ static void otaCheck(bool asked) {
 
   String list;
   {
-    WiFiClientSecure tls;
+    OtaTls tls;
     HTTPClient http;
     int code = otaGet(http, tls, String(base) + "manifest-" FW_BOARD ".txt");
     if (code != HTTP_CODE_OK || http.getSize() > 600) {
+      String why = otaWhy(tls, code);
       http.end();
-      return otaSay("ERROR", "Could not read the release list: HTTP " + String(code));
+      return otaSay("ERROR", "Could not read the release list: " + why);
     }
     list = http.getString();
     http.end();
@@ -201,13 +222,19 @@ static void otaCheck(bool asked) {
   prefs.putUInt("tries", tries + 1);
   prefs.end();
 
+  // Say so before going quiet. MQTT is dropped again to leave memory for the download.
+  if (client.connect(mqttClientID, mqtt_user, mqtt_password))
+    publishCommandResult("INFO", "Installing build " + String(m.build) + " over " FW_VERSION, "system/update");
+  client.disconnect();
+
   Serial.println("Update: downloading");
-  WiFiClientSecure tls;
+  OtaTls tls;
   HTTPClient http;
   int code = otaGet(http, tls, String(base) + m.file);
   if (code != HTTP_CODE_OK || http.getSize() != (int)m.size) {
+    String why = code == HTTP_CODE_OK ? "wrong size" : otaWhy(tls, code);
     http.end();
-    return otaSay("ERROR", "Download failed: HTTP " + String(code) + " or wrong size");
+    return otaSay("ERROR", "Download failed: " + why);
   }
   if (!Update.installSignature(&verifier) || !Update.begin(m.size)) {
     http.end();
@@ -270,10 +297,9 @@ void otaLoop() {
   static bool pushStarted = false;
   static uint32_t lastCheck = 0;
   static bool checked = false;
-  if (otaReport.length() && client.connected()) {
-    publishCommandResult(otaReportStatus, otaReport, "system/update");
+  if (otaReport.length() && client.connected() &&
+      publishCommandResult(otaReportStatus, otaReport, "system/update"))
     otaReport = "";
-  }
   if (otaOnTrial) return otaCheckTrial();   // never overwrite the only good image
   if (!otaPossible() || WiFi.status() != WL_CONNECTED) return;
 

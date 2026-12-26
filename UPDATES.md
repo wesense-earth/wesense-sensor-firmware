@@ -40,6 +40,8 @@ WESENSE_PUSH_PASSWORD='…' tools/release.py push esp32c6 --host 192.168.1.50
 
 The board connects back to your computer, so allow incoming connections if your firewall asks.
 
+A push installs whatever you signed, including a build older than the one the board runs. Updates a board fetches itself only ever move forward.
+
 ## Library versions
 
 A weekly workflow opens an issue when a newer library version exists and says whether the firmware still builds with it. Versions change only when `platformio.ini` is edited.

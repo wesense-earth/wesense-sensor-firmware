@@ -232,6 +232,7 @@ typedef struct _wesense_homebrew_v2_SensorReadingV2 {
     char node_name[25]; /* Friendly name, max 24 chars - v2.1 */
     char node_info[65]; /* Physical setup description, max 64 chars - v2.2 */
     char node_info_url[97]; /* URL to detailed documentation, max 96 chars - v2.2 */
+    char firmware_version[33]; /* e.g. "v1.0.0-alpha.7", max 32 chars - v2.4 */
     /* === DEPRECATED (v2.0 compatibility) ===
  Use board_type instead for new implementations */
     wesense_homebrew_v2_Vendor vendor; /* Deprecated: use board_type */
@@ -256,7 +257,7 @@ typedef struct _wesense_homebrew_v2_DeviceMetadataV2 {
     wesense_homebrew_v2_BoardType board_type; /* Hardware type */
     wesense_homebrew_v2_DeploymentType deployment_type; /* Indoor/Outdoor/Mixed */
     char node_name[25]; /* Friendly name, max 24 chars */
-    char firmware_version[17]; /* e.g., "2.1.0", max 16 chars */
+    char firmware_version[33]; /* e.g. "v1.0.0-alpha.7", max 32 chars */
     /* Calibration status (per sensor type) */
     pb_size_t calibrations_count;
     wesense_homebrew_v2_SensorCalibration calibrations[10];
@@ -335,11 +336,11 @@ extern "C" {
 /* Initializer values for message structs */
 #define wesense_homebrew_v2_SensorValue_init_default {_wesense_homebrew_v2_ReadingType_MIN, 0, _wesense_homebrew_v2_SensorModel_MIN, _wesense_homebrew_v2_CalibrationStatus_MIN}
 #define wesense_homebrew_v2_SensorCalibration_init_default {_wesense_homebrew_v2_SensorModel_MIN, _wesense_homebrew_v2_CalibrationStatus_MIN, _wesense_homebrew_v2_CalibrationMethod_MIN, 0}
-#define wesense_homebrew_v2_SensorReadingV2_init_default {0, 0, 0, 0, 0, _wesense_homebrew_v2_BoardType_MIN, _wesense_homebrew_v2_DeploymentType_MIN, 0, {wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default}, "", "", "", _wesense_homebrew_v2_Vendor_MIN, _wesense_homebrew_v2_ProductLine_MIN, _wesense_homebrew_v2_DeviceType_MIN}
+#define wesense_homebrew_v2_SensorReadingV2_init_default {0, 0, 0, 0, 0, _wesense_homebrew_v2_BoardType_MIN, _wesense_homebrew_v2_DeploymentType_MIN, 0, {wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default, wesense_homebrew_v2_SensorValue_init_default}, "", "", "", "", _wesense_homebrew_v2_Vendor_MIN, _wesense_homebrew_v2_ProductLine_MIN, _wesense_homebrew_v2_DeviceType_MIN}
 #define wesense_homebrew_v2_DeviceMetadataV2_init_default {0, 0, 0, 0, 0, _wesense_homebrew_v2_BoardType_MIN, _wesense_homebrew_v2_DeploymentType_MIN, "", "", 0, {wesense_homebrew_v2_SensorCalibration_init_default, wesense_homebrew_v2_SensorCalibration_init_default, wesense_homebrew_v2_SensorCalibration_init_default, wesense_homebrew_v2_SensorCalibration_init_default, wesense_homebrew_v2_SensorCalibration_init_default, wesense_homebrew_v2_SensorCalibration_init_default, wesense_homebrew_v2_SensorCalibration_init_default, wesense_homebrew_v2_SensorCalibration_init_default, wesense_homebrew_v2_SensorCalibration_init_default, wesense_homebrew_v2_SensorCalibration_init_default}, "", ""}
 #define wesense_homebrew_v2_SensorValue_init_zero {_wesense_homebrew_v2_ReadingType_MIN, 0, _wesense_homebrew_v2_SensorModel_MIN, _wesense_homebrew_v2_CalibrationStatus_MIN}
 #define wesense_homebrew_v2_SensorCalibration_init_zero {_wesense_homebrew_v2_SensorModel_MIN, _wesense_homebrew_v2_CalibrationStatus_MIN, _wesense_homebrew_v2_CalibrationMethod_MIN, 0}
-#define wesense_homebrew_v2_SensorReadingV2_init_zero {0, 0, 0, 0, 0, _wesense_homebrew_v2_BoardType_MIN, _wesense_homebrew_v2_DeploymentType_MIN, 0, {wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero}, "", "", "", _wesense_homebrew_v2_Vendor_MIN, _wesense_homebrew_v2_ProductLine_MIN, _wesense_homebrew_v2_DeviceType_MIN}
+#define wesense_homebrew_v2_SensorReadingV2_init_zero {0, 0, 0, 0, 0, _wesense_homebrew_v2_BoardType_MIN, _wesense_homebrew_v2_DeploymentType_MIN, 0, {wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero, wesense_homebrew_v2_SensorValue_init_zero}, "", "", "", "", _wesense_homebrew_v2_Vendor_MIN, _wesense_homebrew_v2_ProductLine_MIN, _wesense_homebrew_v2_DeviceType_MIN}
 #define wesense_homebrew_v2_DeviceMetadataV2_init_zero {0, 0, 0, 0, 0, _wesense_homebrew_v2_BoardType_MIN, _wesense_homebrew_v2_DeploymentType_MIN, "", "", 0, {wesense_homebrew_v2_SensorCalibration_init_zero, wesense_homebrew_v2_SensorCalibration_init_zero, wesense_homebrew_v2_SensorCalibration_init_zero, wesense_homebrew_v2_SensorCalibration_init_zero, wesense_homebrew_v2_SensorCalibration_init_zero, wesense_homebrew_v2_SensorCalibration_init_zero, wesense_homebrew_v2_SensorCalibration_init_zero, wesense_homebrew_v2_SensorCalibration_init_zero, wesense_homebrew_v2_SensorCalibration_init_zero, wesense_homebrew_v2_SensorCalibration_init_zero}, "", ""}
 
 /* Field tags (for use in manual encoding/decoding) */
@@ -362,6 +363,7 @@ extern "C" {
 #define wesense_homebrew_v2_SensorReadingV2_node_name_tag 11
 #define wesense_homebrew_v2_SensorReadingV2_node_info_tag 12
 #define wesense_homebrew_v2_SensorReadingV2_node_info_url_tag 13
+#define wesense_homebrew_v2_SensorReadingV2_firmware_version_tag 14
 #define wesense_homebrew_v2_SensorReadingV2_vendor_tag 15
 #define wesense_homebrew_v2_SensorReadingV2_product_line_tag 16
 #define wesense_homebrew_v2_SensorReadingV2_device_type_tag 17
@@ -407,6 +409,7 @@ X(a, STATIC,   REPEATED, MESSAGE,  measurements,     10) \
 X(a, STATIC,   SINGULAR, STRING,   node_name,        11) \
 X(a, STATIC,   SINGULAR, STRING,   node_info,        12) \
 X(a, STATIC,   SINGULAR, STRING,   node_info_url,    13) \
+X(a, STATIC,   SINGULAR, STRING,   firmware_version,  14) \
 X(a, STATIC,   SINGULAR, UENUM,    vendor,           15) \
 X(a, STATIC,   SINGULAR, UENUM,    product_line,     16) \
 X(a, STATIC,   SINGULAR, UENUM,    device_type,      17)
@@ -444,9 +447,9 @@ extern const pb_msgdesc_t wesense_homebrew_v2_DeviceMetadataV2_msg;
 
 /* Maximum encoded size of messages (where known) */
 #define WESENSE_HOMEBREW_V2_PROTO_WESENSE_HOMEBREW_V2_PB_H_MAX_SIZE wesense_homebrew_v2_SensorReadingV2_size
-#define wesense_homebrew_v2_DeviceMetadataV2_size 371
+#define wesense_homebrew_v2_DeviceMetadataV2_size 387
 #define wesense_homebrew_v2_SensorCalibration_size 11
-#define wesense_homebrew_v2_SensorReadingV2_size 413
+#define wesense_homebrew_v2_SensorReadingV2_size 447
 #define wesense_homebrew_v2_SensorValue_size     11
 
 #ifdef __cplusplus
