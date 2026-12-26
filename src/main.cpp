@@ -10483,11 +10483,8 @@ void loop() {
     client.loop();
   }
   
-  // Small delay to prevent CPU spinning when LoRaWAN is enabled
-  // LoRaWAN only sends every 60 seconds, so we don't need to poll constantly
-  if (HAS_LORA() && !DISABLE_LORAWAN) {
-    delay(10); // 10ms delay reduces CPU usage without impacting responsiveness
-  }
+  // loop() must pause every pass: the task watchdog also watches the idle task, which only runs while we sleep
+  delay(10);
 
   if (gpsAvailable && GPSSerial.available() > 0) {
       while (GPSSerial.available() > 0) { 
