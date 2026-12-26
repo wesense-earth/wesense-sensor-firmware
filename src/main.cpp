@@ -6064,13 +6064,6 @@ void handleBME680GasHeater(const String& payload) {
 
 // BMP280 diagnostic
 void handleBMP280Diagnostic() {
-  // If BMP280 is on secondary bus and board supports dual I2C, temporarily switch to it
-  if (sensorLocations.bmp280.bus == 1 && HAS_DUAL_I2C()) {
-    Wire.end();
-    delay(50);
-    Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-    delay(50);
-  }
 
   String diagnostic;
   if (bmp280.takeForcedMeasurement()) {
@@ -6086,13 +6079,6 @@ void handleBMP280Diagnostic() {
     diagnostic = "BMP280 diagnostic - Forced measurement failed";
   }
 
-  // Switch back to primary bus if needed
-  if (sensorLocations.bmp280.bus == 1 && HAS_DUAL_I2C()) {
-    Wire.end();
-    delay(50);
-    Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-    delay(50);
-  }
 
   publishCommandResult("SUCCESS", diagnostic, "sensor/bmp280/diagnostic");
 }
@@ -7494,29 +7480,19 @@ static void initBmp390() {
   Serial.println("Initializing BMP3xx (BMP380/BMP388/BMP390/BMP300L)...");
   if (!DISABLE_BMP390 && sensorLocations.bmp390.found) {
     bool foundBMP390 = false;
+    TwoWire* wire = getI2CBus(sensorLocations.bmp390.bus);
 
-    // If BMP3xx is on secondary bus and board supports dual I2C, temporarily switch
-    if (sensorLocations.bmp390.bus == 1 && HAS_DUAL_I2C()) {
-      Serial.println("BMP3xx detected on secondary I2C bus - configuring for isolation mode...");
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-      delay(100);
-    } else if (sensorLocations.bmp390.bus == 1 && !HAS_DUAL_I2C()) {
-      Serial.println("BMP3xx: Ignoring bus assignment - single I2C controller board");
-      sensorLocations.bmp390.bus = 0;
-    }
 
-    if (isI2CDeviceAvailable(0x77)) {
-        if (bmp390.begin_I2C(0x77)) {
+    if (isI2CDeviceAvailable(0x77, *wire)) {
+        if (bmp390.begin_I2C(0x77, wire)) {
             Serial.print("BMP3xx sensor initialized at 0x77 on ");
             Serial.print(sensorLocations.bmp390.bus == 0 ? "PRIMARY" : "SECONDARY");
             Serial.println(" bus.");
             foundBMP390 = true;
         }
     }
-    if (!foundBMP390 && isI2CDeviceAvailable(0x76)) {
-         if (bmp390.begin_I2C(0x76)) {
+    if (!foundBMP390 && isI2CDeviceAvailable(0x76, *wire)) {
+         if (bmp390.begin_I2C(0x76, wire)) {
             Serial.print("BMP3xx sensor initialized at 0x76 on ");
             Serial.print(sensorLocations.bmp390.bus == 0 ? "PRIMARY" : "SECONDARY");
             Serial.println(" bus.");
@@ -7549,14 +7525,6 @@ static void initBmp390() {
         Serial.println("BMP390 .begin_I2C() failed.");
     }
 
-    // Switch back to primary bus AFTER test read is complete
-    if (sensorLocations.bmp390.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-      delay(100);
-      Serial.println("Switched I2C back to primary bus for remaining sensors.");
-    }
   } else if (!DISABLE_BMP390) {
     Serial.println("BMP390 not detected during bus scan.");
   } else {
@@ -7570,22 +7538,12 @@ static void initMs5611() {
   Serial.println("Initializing MS5611...");
   if (!DISABLE_MS5611 && sensorLocations.ms5611.found) {
     bool foundMS5611 = false;
+    TwoWire* wire = getI2CBus(sensorLocations.ms5611.bus);
 
-    // If MS5611 is on secondary bus, switch to it
-    if (sensorLocations.ms5611.bus == 1 && HAS_DUAL_I2C()) {
-      Serial.println("MS5611 detected on secondary I2C bus - switching to secondary bus...");
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-      delay(100);
-    } else if (sensorLocations.ms5611.bus == 1 && !HAS_DUAL_I2C()) {
-      Serial.println("MS5611: Ignoring bus assignment - single I2C controller board");
-      sensorLocations.ms5611.bus = 0;
-    }
 
     // Try both addresses (0x77 default, 0x76 alternate)
-    if (isI2CDeviceAvailable(0x77)) {
-      ms5611 = MS5611(0x77);
+    if (isI2CDeviceAvailable(0x77, *wire)) {
+      ms5611 = MS5611(0x77, wire);
       if (ms5611.begin()) {
         Serial.print("MS5611 sensor initialized at 0x77 on ");
         Serial.print(sensorLocations.ms5611.bus == 0 ? "PRIMARY" : "SECONDARY");
@@ -7593,8 +7551,8 @@ static void initMs5611() {
         foundMS5611 = true;
       }
     }
-    if (!foundMS5611 && isI2CDeviceAvailable(0x76)) {
-      ms5611 = MS5611(0x76);
+    if (!foundMS5611 && isI2CDeviceAvailable(0x76, *wire)) {
+      ms5611 = MS5611(0x76, wire);
       if (ms5611.begin()) {
         Serial.print("MS5611 sensor initialized at 0x76 on ");
         Serial.print(sensorLocations.ms5611.bus == 0 ? "PRIMARY" : "SECONDARY");
@@ -7668,14 +7626,6 @@ static void initMs5611() {
       Serial.println("MS5611 .begin() failed.");
     }
 
-    // Switch back to primary bus AFTER initialization
-    if (sensorLocations.ms5611.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-      delay(100);
-      Serial.println("Switched I2C back to primary bus for remaining sensors.");
-    }
   } else if (!DISABLE_MS5611) {
     Serial.println("MS5611 not detected during bus scan.");
   } else {
@@ -8091,17 +8041,8 @@ void setup() {
   
   Serial.println("Initializing AHT20...");
   if (!DISABLE_AHT20 && sensorLocations.aht20.found) {
-    // If AHT20 is on secondary bus and board supports dual I2C, temporarily switch to it
-    if (sensorLocations.aht20.bus == 1 && HAS_DUAL_I2C()) {
-      Serial.println("AHT20 detected on secondary I2C bus - switching to secondary bus...");
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-      delay(100);
-    }
 
-    // AHT20 library uses Wire internally, so we pass &Wire after switching pins
-    if (aht20.begin(&Wire)) {
+    if (aht20.begin(getI2CBus(sensorLocations.aht20.bus))) {
       Serial.print("AHT20 sensor initialized on ");
       Serial.print(sensorLocations.aht20.bus == 0 ? "PRIMARY" : "SECONDARY");
       Serial.print(" (pins "); Serial.print(sensorLocations.aht20.bus == 0 ? g_boardConfig.sda_pin : g_boardConfig.sda_pin2);
@@ -8113,14 +8054,6 @@ void setup() {
       Serial.println("Failed to initialize AHT20.");
     }
 
-    // Switch back to primary bus for other sensors
-    if (sensorLocations.aht20.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-      delay(100);
-      Serial.println("Switched I2C back to primary bus for remaining sensors.");
-    }
   } else if (!DISABLE_AHT20) {
     Serial.println("AHT20 not detected during bus scan.");
   } else {
@@ -8532,21 +8465,12 @@ void setup() {
   if (!DISABLE_BMP280 && sensorLocations.bmp280.found) {
     // Handle BMP280 initialization on the detected bus
     bool foundBMP = false;
+    TwoWire* wire = getI2CBus(sensorLocations.bmp280.bus);
+    bmp280.~Adafruit_BMP280();  // this library takes its bus only when constructed
+    new (&bmp280) Adafruit_BMP280(wire);
     
-    // If BMP280 is on secondary bus and board supports dual I2C, temporarily switch default I2C to that bus
-    if (sensorLocations.bmp280.bus == 1 && HAS_DUAL_I2C()) {
-      Serial.println("BMP280 detected on secondary I2C bus - configuring for isolation mode...");
-      // Temporarily end the primary I2C and start with secondary pins
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-      delay(100);
-    } else if (sensorLocations.bmp280.bus == 1 && !HAS_DUAL_I2C()) {
-      Serial.println("BMP280: Ignoring bus assignment - single I2C controller board");
-      sensorLocations.bmp280.bus = 0; // Force to primary bus
-    }
     
-    if (isI2CDeviceAvailable(0x77)) {
+    if (isI2CDeviceAvailable(0x77, *wire)) {
         if (bmp280.begin(0x77)) { 
             Serial.print("BMP280 sensor initialized at 0x77 on ");
             Serial.print(sensorLocations.bmp280.bus == 0 ? "PRIMARY" : "SECONDARY");
@@ -8557,7 +8481,7 @@ void setup() {
             foundBMP = true;
         }
     }
-    if (!foundBMP && isI2CDeviceAvailable(0x76)) {
+    if (!foundBMP && isI2CDeviceAvailable(0x76, *wire)) {
          if (bmp280.begin(0x76)) {
             Serial.print("BMP280 sensor initialized at 0x76 on ");
             Serial.print(sensorLocations.bmp280.bus == 0 ? "PRIMARY" : "SECONDARY");
@@ -8603,14 +8527,6 @@ void setup() {
         Serial.println("BMP280 .begin() failed.");
     }
 
-    // Switch back to primary bus AFTER test read is complete
-    if (sensorLocations.bmp280.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-      delay(100);
-      Serial.println("Switched I2C back to primary bus for remaining sensors.");
-    }
   } else if (!DISABLE_BMP280) {
     Serial.println("BMP280 not detected during bus scan.");
   } else {
@@ -8625,20 +8541,11 @@ void setup() {
   Serial.println("Initializing BME680...");
   if (!DISABLE_BME680 && sensorLocations.bme680.found) {
     bool foundBME = false;
+    TwoWire* wire = getI2CBus(sensorLocations.bme680.bus);
+    new (&bme680) Adafruit_BME680(wire);  // this library takes its bus only when constructed
     
-    // If BME680 is on secondary bus, switch to it
-    if (sensorLocations.bme680.bus == 1 && HAS_DUAL_I2C()) {
-      Serial.println("BME680 detected on secondary I2C bus - switching to secondary bus...");
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-      delay(100);
-    } else if (sensorLocations.bme680.bus == 1 && !HAS_DUAL_I2C()) {
-      Serial.println("BME680: Ignoring bus assignment - single I2C controller board");
-      sensorLocations.bme680.bus = 0; // Force to primary bus
-    }
     
-    if (isI2CDeviceAvailable(0x77)) {
+    if (isI2CDeviceAvailable(0x77, *wire)) {
         if (bme680.begin(0x77)) {
             Serial.print("BME680 sensor initialised at 0x77 on ");
             Serial.print(sensorLocations.bme680.bus == 0 ? "PRIMARY" : "SECONDARY");
@@ -8646,7 +8553,7 @@ void setup() {
             foundBME = true;
         }
     }
-    if (!foundBME && isI2CDeviceAvailable(0x76)) {
+    if (!foundBME && isI2CDeviceAvailable(0x76, *wire)) {
          if (bme680.begin(0x76)) {
             Serial.print("BME680 sensor initialised at 0x76 on ");
             Serial.print(sensorLocations.bme680.bus == 0 ? "PRIMARY" : "SECONDARY");
@@ -8655,14 +8562,6 @@ void setup() {
         }
     }
     
-    // If we switched to secondary bus, switch back to primary for other sensors
-    if (sensorLocations.bme680.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(100);
-      Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-      delay(100);
-      Serial.println("Switched I2C back to primary bus for remaining sensors.");
-    }
     if (foundBME) {
         bme680Available = true;
         
@@ -9756,18 +9655,10 @@ uint32_t readAllSensors() {
   // Must read if either temperature OR humidity is needed (humidity may not be available elsewhere)
   if (aht20Available) {
     if (!currentBestReadings.temperature.valid || !currentBestReadings.humidity.valid) {
-      // Handle secondary I2C bus if needed
-      if (sensorLocations.aht20.bus == 1 && HAS_DUAL_I2C()) {
-        Wire.end();
-        delay(50);
-        Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-        delay(50);
-      }
 
       // Warm up the I2C bus with a ping to AHT20 address before reading
       // This helps with devices that need bus activity to respond reliably
-      Wire.beginTransmission(0x38);
-      Wire.endTransmission();
+      isI2CDeviceAvailable(0x38, *getI2CBus(sensorLocations.aht20.bus));  // wake it
       delay(10);
 
       float aht_v[2];
@@ -9779,13 +9670,6 @@ uint32_t readAllSensors() {
         return true;
       }, {SPREAD_TEMPERATURE_C, SPREAD_HUMIDITY_PCT}, aht_v);
 
-      // Switch back to primary bus if we switched
-      if (sensorLocations.aht20.bus == 1 && HAS_DUAL_I2C()) {
-        Wire.end();
-        delay(50);
-        Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-        delay(50);
-      }
 
       if (aht_success) {
         Serial.println("AHT20:");
@@ -9857,13 +9741,6 @@ uint32_t readAllSensors() {
 
   // --- Pressure Sensor (BMP280) ---
   if (bmp280Available) {
-    // Handle secondary I2C bus if needed
-    if (sensorLocations.bmp280.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(50);
-      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-      delay(50);
-    }
 
     // Force a fresh measurement to avoid stuck/cached values
     // takeForcedMeasurement() triggers a new reading in FORCED mode
@@ -9878,13 +9755,6 @@ uint32_t readAllSensors() {
       float pressure_hPa = bmp280_v[0];
       float bmp_temp = bmp280_v[1];
 
-      // Switch back to primary bus
-      if (sensorLocations.bmp280.bus == 1 && HAS_DUAL_I2C()) {
-        Wire.end();
-        delay(50);
-        Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-        delay(50);
-      }
 
       if (!isnan(pressure_hPa) && !isnan(bmp_temp)) {
         Serial.println("BMP280:");
@@ -9897,26 +9767,12 @@ uint32_t readAllSensors() {
         }
       }
     } else {
-      // Switch back to primary bus even on failure
-      if (sensorLocations.bmp280.bus == 1 && HAS_DUAL_I2C()) {
-        Wire.end();
-        delay(50);
-        Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-        delay(50);
-      }
       Serial.println("BMP280: read failed or the readings disagreed");
     }
   }
 
   // --- Pressure Sensor (BMP390) - higher precision than BMP280 ---
   if (bmp390Available) {
-    // Handle secondary I2C bus if needed
-    if (sensorLocations.bmp390.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(50);
-      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-      delay(50);
-    }
 
     float bmp_v[2];
     bool bmp_ok = readMedian([](float* v) {
@@ -9927,13 +9783,6 @@ uint32_t readAllSensors() {
     }, {SPREAD_PRESSURE_HPA, SPREAD_TEMPERATURE_C}, bmp_v);
     noteReadResult(R_BMP390, bmp_ok);
     if (bmp_ok) {
-      // Switch back to primary bus
-      if (sensorLocations.bmp390.bus == 1 && HAS_DUAL_I2C()) {
-        Wire.end();
-        delay(50);
-        Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-        delay(50);
-      }
 
       float pressure_hPa = bmp_v[0];
       float bmp390_temp = bmp_v[1];
@@ -9955,26 +9804,12 @@ uint32_t readAllSensors() {
         }
       }
     } else {
-      // Switch back to primary bus even on failure
-      if (sensorLocations.bmp390.bus == 1 && HAS_DUAL_I2C()) {
-        Wire.end();
-        delay(50);
-        Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-        delay(50);
-      }
       Serial.println("BMP390 read failed or the readings disagreed");
     }
   }
 
   // --- Pressure Sensor (MS5611) - high precision altimeter ---
   if (ms5611Available) {
-    // Handle secondary I2C bus if needed
-    if (sensorLocations.ms5611.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(50);
-      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-      delay(50);
-    }
 
     float ms_v[2];
     bool ms_ok = readMedian([](float* v) {
@@ -9987,13 +9822,6 @@ uint32_t readAllSensors() {
     }, {SPREAD_PRESSURE_HPA, SPREAD_TEMPERATURE_C}, ms_v);
     noteReadResult(R_MS5611, ms_ok);
     if (ms_ok) {
-      // Switch back to primary bus
-      if (sensorLocations.ms5611.bus == 1 && HAS_DUAL_I2C()) {
-        Wire.end();
-        delay(50);
-        Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-        delay(50);
-      }
 
       float pressure_hPa = ms_v[0];
       float ms5611_temp = ms_v[1];
@@ -10016,13 +9844,6 @@ uint32_t readAllSensors() {
         }
       }
     } else {
-      // Switch back to primary bus even on failure
-      if (sensorLocations.ms5611.bus == 1 && HAS_DUAL_I2C()) {
-        Wire.end();
-        delay(50);
-        Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-        delay(50);
-      }
       Serial.println("MS5611 read failed or the readings disagreed");
     }
   }
@@ -10186,25 +10007,11 @@ uint32_t readAllSensors() {
 
   // --- DC Power Monitor (INA219) ---
   if (ina219Available) {
-    // Switch to appropriate I2C bus if needed
-    if (sensorLocations.ina219.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(50);
-      Wire.begin(g_boardConfig.sda_pin2, g_boardConfig.scl_pin2, 100000);
-      delay(50);
-    }
 
     float busVoltage = ina219.getBusVoltage_V();
     float current_mA = ina219.getCurrent_mA();
     float power_mW = ina219.getPower_mW();
 
-    // Switch back to primary bus if needed
-    if (sensorLocations.ina219.bus == 1 && HAS_DUAL_I2C()) {
-      Wire.end();
-      delay(50);
-      Wire.begin(g_boardConfig.sda_pin, g_boardConfig.scl_pin, 100000);
-      delay(50);
-    }
 
     if (!isnan(busVoltage) && !isnan(current_mA) && !isnan(power_mW)) {
       Serial.println("INA219:");
