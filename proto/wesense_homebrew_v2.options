@@ -9,10 +9,11 @@ wesense.homebrew.v2.SensorReadingV2.measurements  max_count:14
 wesense.homebrew.v2.SensorReadingV2.node_name  max_size:25
 wesense.homebrew.v2.SensorReadingV2.node_info  max_size:65
 wesense.homebrew.v2.SensorReadingV2.node_info_url  max_size:97
+wesense.homebrew.v2.SensorReadingV2.firmware_version  max_size:33
 
 # String field max lengths for DeviceMetadataV2
 wesense.homebrew.v2.DeviceMetadataV2.node_name  max_size:25
-wesense.homebrew.v2.DeviceMetadataV2.firmware_version  max_size:17
+wesense.homebrew.v2.DeviceMetadataV2.firmware_version  max_size:33
 wesense.homebrew.v2.DeviceMetadataV2.node_info  max_size:65
 wesense.homebrew.v2.DeviceMetadataV2.node_info_url  max_size:97
 

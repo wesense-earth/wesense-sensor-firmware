@@ -244,6 +244,8 @@ public:
             // Deployment context
             msg.deployment_type = mapDeploymentTypeV2(DEPLOYMENT_TYPE);
 
+            strncpy(msg.firmware_version, getFirmwareVersion(), sizeof(msg.firmware_version) - 1);
+
             // Node name (v2.1)
             const char* nodeName = getNodeName();
             if (nodeName && strlen(nodeName) > 0) {
@@ -513,6 +515,18 @@ public:
         msg.calibrations_count = calibrationCount;
 
         return true;
+    }
+
+    // Location matters most (readings are dropped without it), so give up the long texts first.
+    size_t encodeToFit(uint8_t* buffer, size_t bufferSize) {
+        size_t size = 0;
+        if (!pb_get_encoded_size(&size, wesense_homebrew_v2_DeviceMetadataV2_fields, &msg)) return 0;
+        if (size > bufferSize) {
+            msg.node_info_url[0] = '\0';
+            pb_get_encoded_size(&size, wesense_homebrew_v2_DeviceMetadataV2_fields, &msg);
+        }
+        if (size > bufferSize) msg.node_info[0] = '\0';
+        return encode(buffer, bufferSize);
     }
 
     /**
