@@ -26,6 +26,7 @@ openssl dgst -sha256 -verify "$dir/pub.pem" -signature "$dir/sig" "$dir/body" >/
 openssl dgst -sha256 -verify "$dir/pub.pem" -signature "$dir/appsig" "$dir/app" >/dev/null
 cat > "$dir/t.cpp" <<'CPP'
 #include <assert.h>
+#include <string.h>
 #include <stdio.h>
 #include <string>
 #include "ota_manifest.h"
@@ -49,7 +50,14 @@ int main(int, char** argv) {
   assert(!otaParseManifest(("b|99999999999|1" + sha + "f" + tail).c_str(), m));
   assert(!otaParseManifest(("b|1|1" + sha + "../f" + tail).c_str(), m));       // not a plain file name
   assert(!otaParseManifest(("b|1|1" + sha + "https://x/f" + tail).c_str(), m));
-  puts("PASS  release list signing, parsing and acceptance");
+  char story[160];
+  otaTrialStory(story, sizeof(story), 42, true, "scd4x sht4x", "crash");
+  assert(!strcmp(story, "it ran 42 s, connected to MQTT, sensors not found: scd4x sht4x, ended by: crash"));
+  otaTrialStory(story, sizeof(story), 600, false, "", "");            // ending not known
+  assert(!strcmp(story, "it ran 600 s, never connected to MQTT"));
+  otaTrialStory(story, sizeof(story), 0, false, "", "watchdog");
+  assert(!strcmp(story, "it stopped during start-up, ended by: watchdog"));
+  puts("PASS  release list signing, parsing, acceptance and the failed-trial record");
 }
 CPP
 $CXX -std=gnu++11 -Wall -Werror -Isrc "$dir/t.cpp" -o "$dir/t"
