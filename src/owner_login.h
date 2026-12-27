@@ -21,3 +21,11 @@ inline bool parseOwnerLogin(const char* text, const char* mac, char* user, char*
   strcpy(password, text + 34);
   return isOwnerLogin(user, mac);
 }
+
+// Whether a login just received should be tried. A retained command is delivered again after
+// each reconnect, so trying one reconnects the board only if it is new, or a minute has passed.
+inline bool worthTrying(const char* user, const char* password, const char* currentUser, const char* currentPassword,
+                        const char* lastTried, unsigned long msSinceTried) {
+  if (!strcmp(user, currentUser) && !strcmp(password, currentPassword)) return false;
+  return strcmp(password, lastTried) || msSinceTried >= 60000;
+}

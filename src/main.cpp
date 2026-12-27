@@ -5585,7 +5585,8 @@ void announceToOwner() {
 
 // The owner login received over MQTT, waiting for the main loop: the connection that
 // delivered it cannot be replaced from inside its own callback.
-static char pendingUser[65] = "", pendingPassword[65] = "";
+static char pendingUser[65] = "", pendingPassword[65] = "", triedPassword[65] = "";
+static unsigned long triedAt = 0;
 
 void handleSystemLogin(const String& payload) {
   char mac[13];
@@ -5593,6 +5594,8 @@ void handleSystemLogin(const String& payload) {
   if (!parseOwnerLogin(payload.c_str(), mac, pendingUser, pendingPassword)) {
     pendingUser[0] = 0;
     publishCommandResult("ERROR", "Send this board's owner login: own-<owner>-" + String(mac) + " <password>", "system/login");
+  } else if (!worthTrying(pendingUser, pendingPassword, mqtt_user, mqtt_password, triedPassword, millis() - triedAt)) {
+    pendingUser[0] = 0;
   }
 }
 
@@ -5600,6 +5603,8 @@ void handleSystemLogin(const String& payload) {
 // cannot leave a board out of reach.
 void ownerLoginLoop() {
   if (!pendingUser[0] || !client.connected()) return;
+  strcpy(triedPassword, pendingPassword);
+  triedAt = millis();
   client.disconnect();
   bool accepted = client.connect(mqttClientID, pendingUser, pendingPassword);
   bool saved = accepted && settingsSave("mqtt_password", pendingPassword) && settingsSave("mqtt_user", pendingUser);

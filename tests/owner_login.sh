@@ -28,6 +28,13 @@ int main() {
   for (const char* text : bad) assert(!parseOwnerLogin(text, mac, user, pass));
   assert(isOwnerLogin("own-3df304166891e8c9-b8f862d9201c", mac));
   assert(!isOwnerLogin("mqttuser", mac) && !isOwnerLogin("", mac));
+  // A retained command comes back on every subscribe: the same login must not be tried again at once.
+  const char* U = "own-3df304166891e8c9-b8f862d9201c";
+  assert(worthTrying(U, PW, "mqttuser", "x", "", 0));
+  assert(!worthTrying(U, PW, U, PW, "", 0));                       // already the board's login
+  assert(!worthTrying(U, PW, "mqttuser", "x", PW, 59999));         // just tried
+  assert(worthTrying(U, PW, "mqttuser", "x", PW, 60000));          // again later, once approved
+  assert(worthTrying(U, PW, "mqttuser", "x", "another", 1));
   puts("PASS  owner logins");
 }
 CPP
