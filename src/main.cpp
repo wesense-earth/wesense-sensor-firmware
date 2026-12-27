@@ -5536,6 +5536,7 @@ void handleSystemRestart(const String& payload) {
 void handleSystemStatus(const String& payload) {
   String status = "Device: " + String(deviceID) + ", ";
   status += "Version: " FW_VERSION ", ";
+  if (HAS_LORA() && !DISABLE_LORAWAN && lora_sf_now) status += "LoRaWAN: SF" + String(lora_sf_now) + ", ";
   status += "WiFi: " + String(wifiConnected ? "Connected" : "Disconnected") + ", ";
   status += "MQTT: " + String(client.connected() ? "Connected" : "Disconnected") + ", ";
   status += "Uptime: " + String(millis() / 1000) + "s, ";
@@ -9315,6 +9316,15 @@ void updateDisplay() {
           display->println("Not joined");
         }
 
+        // Speed, and packets in the last set of readings; or why nothing can be sent
+        if (lora_problem[0]) {
+          display->println(lora_problem);
+        } else if (lora_sf_now) {
+          display->printf("SF%d %s %u pkt\n", lora_sf_now, lora_sf ? "fixed" : "auto", lora_packets_last);
+        } else {
+          display->println(lora_sf ? "Speed: fixed" : "Speed: auto");
+        }
+
         // TX counts and result on same line
         display->print("TX:");
         display->print(lorawan_tx_success);
@@ -9370,7 +9380,7 @@ void updateDisplay() {
       }
 
       case 5: { // System status
-        display->println("[System]");
+        display->println("FW " FW_VERSION);   // in place of a title: the screen has no spare line
 
         // Show current time
         struct tm timeinfo;
