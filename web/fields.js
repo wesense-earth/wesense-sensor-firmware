@@ -21,8 +21,12 @@ export const SECRETS = ['wifi_password', 'mqtt_password', 'telnet_pass', 'push_p
 // Loading a settings file asks before changing anything not listed here (or not a sensor switch, no_*):
 // the rest could redirect or take control of a sensor, or collect its passwords. New settings ask by default.
 export const HARMLESS = ['country', 'subdivision', 'name_prefix', 'location', 'deployment', 'node_info', 'node_info_url',
-  'latitude', 'longitude', 'altitude', 'gps_time', 'gmt_offset', 'dst_offset', 'battery', 'battery_pin', 'above_3000m', 'sht4x_model'];
+  'latitude', 'longitude', 'altitude', 'gps_time', 'gmt_offset', 'dst_offset', 'battery', 'battery_pin', 'above_3000m', 'sht4x_model', 'lora_sf'];
 export const harmless = (key) => key.startsWith('no_') || HARMLESS.includes(key);
+
+// The US band has nothing usable slower than SF9. The firmware holds the same rule (src/lora_split.h).
+export const loraSfProblem = (region, sf) => region === 'US915' && Number(sf) > 9
+  ? 'LoRaWAN speed: in North America (US915) choose Automatic or SF7 to SF9.' : '';
 
 const yesNo = { 1: 'Yes', 0: 'No' };
 const use = { 0: 'Yes', 1: 'No' };   // the no_* settings are "off" switches
@@ -58,6 +62,7 @@ export const GROUPS = [
   { title: 'LoRaWAN', fields: [
     ['lorawan_off', 'LoRaWAN', 'Long-range radio for places without WiFi. Needs a board with a LoRa radio.', { 1: 'Off', 0: 'On' }],
     ['lora_region', 'Radio region', 'The frequency plan where you are. It must match the law there.', { '': 'Not set', AU915: 'AU915 (Australia, New Zealand)', EU868: 'EU868 (Europe)', US915: 'US915 (North America)', AS923: 'AS923 (Asia)', IN865: 'IN865 (India)', KR920: 'KR920 (South Korea)', CN470: 'CN470 (China)' }],
+    ['lora_sf', 'LoRaWAN speed', 'Automatic suits most places. A fixed speed is your choice to make: too fast and the gateway will not hear the sensor. In Australia and New Zealand, SF10 to SF12 work only if your network allows long transmissions.', { 0: 'Automatic', 7: 'SF7 (fastest, shortest range)', 8: 'SF8', 9: 'SF9', 10: 'SF10', 11: 'SF11', 12: 'SF12 (slowest, longest range)' }],
     ['app_eui', 'AppEUI / JoinEUI', '16 hex digits from your device in The Things Network console (MSB).'],
     ['dev_eui', 'DevEUI', '16 hex digits (MSB). Different for each sensor.'],
     ['app_key', 'AppKey', '32 hex digits (MSB).'],
