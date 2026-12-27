@@ -174,7 +174,7 @@ static void settingsSerial() {
     char c = Serial.read();
     if (c == '\n' || c == '\r') {
       line[n] = 0;
-      if (!strcmp(line, "wesense get")) Serial.printf("cfg info board=%s version=%s\n", FW_BOARD, FW_VERSION);
+      if (!strcmp(line, "wesense get")) Serial.printf("cfg info board=%s version=%s id=%012llx\n", FW_BOARD, FW_VERSION, ESP.getEfuseMac());
       if (n) settingsCommand(line, SETTINGS, SETTINGS_COUNT, store);
       n = 0;
     } else if (n < sizeof(line) - 1) {
