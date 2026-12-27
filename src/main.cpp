@@ -10,6 +10,7 @@
 // Everything an owner changes (WiFi, location, sensors and so on) is a setting stored on the
 // board and entered over USB: see config.h. What remains here is the same for every board.
 #include "config.h"
+#include "lora_split.h"
 
 // === TIMING - Transmission Intervals ===
 const unsigned long MQTT_PUBLISH_INTERVAL_MS = 300000;    // 5 min - WiFi/MQTT publish
@@ -272,6 +273,8 @@ void handleDisplayCommand(const String& action, const String& payload);
 void handleSystemRestart(const String& payload);
 bool isWakeFromDeepSleep();
 bool restoreLoRaWANSession();
+static void saveLoRaNonces();
+static void restoreLoRaNonces();
 uint32_t readAllSensors();
 bool isDeepSleepValid();
 unsigned long calculateSleepDuration(unsigned long awakeTimeMs);
@@ -1202,6 +1205,7 @@ void initializeLoRaWAN() {
   // Setup OTAA credentials (doesn't send join request yet)
   Serial.println(F("LoRaWAN: Configuring OTAA credentials..."));
   node->beginOTAA(joinEUI, devEUI, nwkKey, appKey);
+  restoreLoRaNonces();
   Serial.println(F("LoRaWAN: Credentials configured"));
 
   // === DEEP SLEEP SESSION RESTORE ===
@@ -1229,6 +1233,7 @@ void initializeLoRaWAN() {
 // The data rate rules for this join or restored session. Automatic starts at SF9 and lets the
 // network and ADR move it; a restored session keeps the rate it had reached.
 static void applyLoraSpeed(bool joined) {
+  if (!loraSfAllowed(LORA_REGION, lora_sf)) return;   // reported when the set is due
   node->setADR(lora_sf == 0);
   int sf = lora_sf ? lora_sf : (joined ? 9 : 0);
   if (sf && node->setDatarate(loraDrForSf(LORA_REGION, sf)) != RADIOLIB_ERR_NONE) {
@@ -1248,10 +1253,13 @@ static void loraDropSet() {
 
 // Room in the next packet. In automatic, a speed too slow to carry a reading is not used.
 static size_t loraRoom() {
-  size_t room = node->getMaxPayloadLen();
+  // Set again each time: the network may change the rate even with ADR off.
+  if (lora_sf) node->setDatarate(loraDrForSf(LORA_REGION, lora_sf));
+  size_t most = lora_sf ? node->getBand()->payloadLenMax[loraDrForSf(LORA_REGION, lora_sf)] : 242;
+  size_t room = loraRoomFor(node->getMaxPayloadLen(), most);
   for (int sf = 9; !lora_sf && room < LORA_MIN_PAYLOAD && sf >= 7; sf--) {
     node->setDatarate(loraDrForSf(LORA_REGION, sf));
-    room = node->getMaxPayloadLen();
+    room = loraRoomFor(node->getMaxPayloadLen(), most);
   }
   return room;
 }
@@ -1268,6 +1276,11 @@ void sendNextLoRaPacket();
 void sendLoRaWANData() {
   if (node == nullptr) {
     return;
+  }
+  if (!loraSetPending() && loraMustRestart(millis())) {
+    Serial.println(F("LoRaWAN: restarting before the radio library's clock wraps"));
+    Serial.flush();
+    ESP.restart();
   }
 
   // If we haven't joined yet, attempt to join
@@ -1287,7 +1300,10 @@ void sendLoRaWANData() {
     lorawan_receiving = false;
     
     // Attempt OTAA activation (this sends join request and waits for accept)
+    // A fixed speed applies to joining too: it may be the only one that reaches the gateway.
+    if (lora_sf && loraSfAllowed(LORA_REGION, lora_sf)) node->setDatarate(loraDrForSf(LORA_REGION, lora_sf));
     int joinState = node->activateOTAA();
+    saveLoRaNonces();
     
     lorawan_transmitting = false;
     lorawan_receiving = true;  // Waiting for join accept
@@ -1299,7 +1315,7 @@ void sendLoRaWANData() {
       Serial.println(F("LoRaWAN: *** JOIN SUCCESSFUL! ***"));
       Serial.println(F("LoRaWAN: Connected to TTN gateway"));
 
-      applyLoraSpeed(true);
+      applyLoraSpeed(joinState == RADIOLIB_LORAWAN_NEW_SESSION);
       loraDropSet();
 
       lorawan_tx_success++;
@@ -1530,6 +1546,27 @@ void sendLoRaWANData() {
   sendNextLoRaPacket();
 }
 
+// Deep sleep, if configured, once every packet of the set has been tried.
+static void loraSleepIfSetDone() {
+  if (loraSetPending() || !joinAccepted || !isDeepSleepValid()) return;
+  unsigned long awakeTimeMs = millis();  // Time since boot/wake
+  // The wait the law requires is not kept across sleep, so sleep at least that long.
+  unsigned long sleepDurationMs = max(calculateSleepDuration(awakeTimeMs),
+                                      min((unsigned long)node->timeUntilUplink(), 600000UL));
+
+  Serial.println(F("----------------------------------"));
+  Serial.print(F("[DeepSleep] Awake time: "));
+  Serial.print(awakeTimeMs / 1000);
+  Serial.println(F(" seconds"));
+
+  // Enter deep sleep - this function does not return
+  // On wake, the ESP32 restarts from setup()
+  enterDeepSleep(sleepDurationMs);
+
+  // If we reach here, deep sleep was not entered (validation failed)
+  Serial.println(F("[DeepSleep] Deep sleep skipped - continuing normal operation"));
+}
+
 // Sends the next packet of the set, when the law allows one.
 void sendNextLoRaPacket() {
   if (node->timeUntilUplink() > 0) return;
@@ -1541,9 +1578,15 @@ void sendNextLoRaPacket() {
   uint8_t port = 2;               // fPort 2 = device details, fPort 1 = readings
 
   if (loraDetailsPending) {
-    len = loraDetailsPacket(loraDetails, &loraDetailsPending, packet, room);
+    uint8_t dropped = 0;
+    len = loraDetailsPacket(loraDetails, &loraDetailsPending, packet, room, &dropped);
+    if (dropped) {
+      Serial.printf("LoRaWAN: too long to send at this speed:%s%s%s%s\n", dropped & 2 ? " name" : "",
+                    dropped & 4 ? " version" : "", dropped & 8 ? " node_info" : "", dropped & 16 ? " node_info_url" : "");
+    }
     if (!len && loraDetailsPending) {
       loraTooSlow(room);
+      loraSleepIfSetDone();
       return;
     }
   }
@@ -1552,6 +1595,7 @@ void sendNextLoRaPacket() {
     len = loraReadingPacket(loraReadings, &loraReadingsNext, packet, room);
     if (!len) {
       if (loraSetPending()) loraTooSlow(room);
+      loraSleepIfSetDone();
       return;
     }
     lora_packets_last++;
@@ -1589,24 +1633,6 @@ void sendNextLoRaPacket() {
       metadataSentAfterJoin = true;
     }
 
-    // === DEEP SLEEP AFTER THE LAST PACKET OF A SET ===
-    // Enter deep sleep if configured and conditions are met
-    if (!loraSetPending() && isDeepSleepValid()) {
-      unsigned long awakeTimeMs = millis();  // Time since boot/wake
-      unsigned long sleepDurationMs = calculateSleepDuration(awakeTimeMs);
-
-      Serial.println(F("----------------------------------"));
-      Serial.print(F("[DeepSleep] Awake time: "));
-      Serial.print(awakeTimeMs / 1000);
-      Serial.println(F(" seconds"));
-
-      // Enter deep sleep - this function does not return
-      // On wake, the ESP32 restarts from setup()
-      enterDeepSleep(sleepDurationMs);
-
-      // If we reach here, deep sleep was not entered (validation failed)
-      Serial.println(F("[DeepSleep] Deep sleep skipped - continuing normal operation"));
-    }
   } else if (state == RADIOLIB_ERR_NETWORK_NOT_JOINED) {
     Serial.println(F("FAILED!"));
     Serial.println(F("LoRaWAN: Not joined to network yet"));
@@ -1645,6 +1671,7 @@ void sendNextLoRaPacket() {
   }
   Serial.println(F("----------------------------------"));
   Serial.flush();
+  loraSleepIfSetDone();
 }
 
 // Function to update and potentially publish sensor reading
@@ -3995,6 +4022,24 @@ void logDeepSleepSensorWarnings() {
 
 // --- LoRaWAN Session Persistence Functions ---
 
+// The network refuses a join number it has seen before, so it is kept in flash on every node,
+// through restarts, updates and power loss. RadioLib discards it if the keys change.
+static void saveLoRaNonces() {
+  Preferences prefs;
+  prefs.begin("lorawan_ds", false);
+  prefs.putBytes("nonces", node->getBufferNonces(), RADIOLIB_LORAWAN_NONCES_BUF_SIZE);
+  prefs.end();
+}
+
+static void restoreLoRaNonces() {
+  uint8_t nonces[RADIOLIB_LORAWAN_NONCES_BUF_SIZE];
+  Preferences prefs;
+  prefs.begin("lorawan_ds", true);
+  bool found = prefs.getBytes("nonces", nonces, sizeof(nonces)) == sizeof(nonces);
+  prefs.end();
+  if (found) node->setBufferNonces(nonces);
+}
+
 // Save LoRaWAN session to RTC memory and nonces to NVS flash
 void saveLoRaWANSession() {
   if (!ENABLE_DEEP_SLEEP || node == nullptr) return;
@@ -4007,18 +4052,10 @@ void saveLoRaWANSession() {
     Serial.println(F("[DeepSleep] LoRaWAN session saved to RTC memory"));
   }
 
-  // Save nonces to NVS flash (must survive power loss to avoid DevNonce reuse)
-  uint8_t* noncesBuffer = node->getBufferNonces();
-  if (noncesBuffer != nullptr) {
-    Preferences prefs;
-    prefs.begin("lorawan_ds", false);  // Deep sleep namespace
-    prefs.putBytes("nonces", noncesBuffer, 64);
-    prefs.end();
-    Serial.println(F("[DeepSleep] LoRaWAN nonces saved to NVS flash"));
-  }
+  saveLoRaNonces();
 }
 
-// Restore LoRaWAN session from RTC memory and nonces from NVS flash
+// Restore LoRaWAN session from RTC memory (the join numbers are already loaded)
 // Returns true if session was successfully restored
 bool restoreLoRaWANSession() {
   if (!ENABLE_DEEP_SLEEP || node == nullptr) return false;
@@ -4027,35 +4064,13 @@ bool restoreLoRaWANSession() {
     return false;
   }
 
-  // Load nonces from NVS flash
-  Preferences prefs;
-  prefs.begin("lorawan_ds", true);  // Read-only
-  if (!prefs.isKey("nonces")) {
-    prefs.end();
-    Serial.println(F("[DeepSleep] No LoRaWAN nonces found in NVS"));
-    rtc_lorawanSessionValid = false;
-    return false;
-  }
-
-  uint8_t noncesBuffer[64];
-  size_t noncesLen = prefs.getBytes("nonces", noncesBuffer, 64);
-  prefs.end();
-
-  if (noncesLen != 64) {
-    Serial.println(F("[DeepSleep] Invalid nonces length in NVS"));
-    rtc_lorawanSessionValid = false;
-    return false;
-  }
-
-  // Restore buffers to RadioLib
-  node->setBufferNonces(noncesBuffer);
   node->setBufferSession(rtc_lorawanSession);
 
   // Activate the restored session
   Serial.println(F("[DeepSleep] Attempting to activate restored LoRaWAN session..."));
   int16_t state = node->activateOTAA();
 
-  if (state >= RADIOLIB_ERR_NONE) {
+  if (state >= RADIOLIB_ERR_NONE || state == RADIOLIB_LORAWAN_SESSION_RESTORED) {
     Serial.println(F("[DeepSleep] LoRaWAN session restored successfully - skipping OTAA join"));
     return true;
   } else {
@@ -4070,11 +4085,6 @@ bool restoreLoRaWANSession() {
 void clearLoRaWANSession() {
   rtc_lorawanSessionValid = false;
   memset(rtc_lorawanSession, 0, sizeof(rtc_lorawanSession));
-
-  Preferences prefs;
-  prefs.begin("lorawan_ds", false);
-  prefs.clear();
-  prefs.end();
 
   Serial.println(F("[DeepSleep] LoRaWAN session cleared"));
 }

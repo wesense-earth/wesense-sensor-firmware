@@ -16,7 +16,20 @@ inline bool loraSfAllowed(const char* region, int sf) {
 
 // The US band numbers its data rates differently from the rest.
 inline uint8_t loraDrForSf(const char* region, int sf) { return (strcmp(region, "US915") ? 12 : 10) - sf; }
-inline int loraSfForDr(const char* region, int dr) { return (strcmp(region, "US915") ? 12 : 10) - dr; }
+inline int loraSfForDr(const char* region, int dr) {
+  int base = strcmp(region, "US915") ? 12 : 10, sf = base - dr;
+  // The rates past SF7 use a wider channel: SF8 at 500 kHz in US915 and AU915, SF7 at 250 kHz elsewhere.
+  if (sf >= 7) return sf;
+  return (!strcmp(region, "US915") || !strcmp(region, "AU915")) ? 8 : 7;
+}
+
+// RadioLib's "room in the next packet" wraps round to a large number when nothing fits, so
+// anything over what the speed can carry at all means no room.
+inline size_t loraRoomFor(size_t reported, size_t most) { return reported > most ? 0 : reported; }
+
+// RadioLib compares clock readings directly, which fails for weeks once millis() wraps at
+// 49.7 days. A node that stays awake restarts before then.
+inline bool loraMustRestart(unsigned long upMs) { return upMs > 45UL * 86400000UL; }
 
 inline size_t loraEncode(const pb_msgdesc_t* fields, const void* msg, uint8_t* buf, size_t max) {
   pb_ostream_t out = pb_ostream_from_buffer(buf, max);
@@ -53,7 +66,7 @@ const uint8_t LORA_DETAILS_ALL = 0x1F;
 // too long to travel with them, which carries only the device and time. A text too long even
 // then is dropped from *pending. 0 when nothing is left or the location does not fit.
 inline size_t loraDetailsPacket(const wesense_homebrew_v2_DeviceMetadataV2& full, uint8_t* pending,
-                                uint8_t* buf, size_t max) {
+                                uint8_t* buf, size_t max, uint8_t* dropped = nullptr) {
   const pb_msgdesc_t* fields = wesense_homebrew_v2_DeviceMetadataV2_fields;
   wesense_homebrew_v2_DeviceMetadataV2 core = full;
   core.node_name[0] = core.firmware_version[0] = core.node_info[0] = core.node_info_url[0] = '\0';
@@ -79,7 +92,10 @@ inline size_t loraDetailsPacket(const wesense_homebrew_v2_DeviceMetadataV2& full
     if (loraFits(fields, &core, max)) { *pending &= ~bit; added = true; continue; }
     texts[i].core[0] = '\0';
     strcpy(texts[i].bare, texts[i].from);
-    if (!loraFits(fields, &bare, max)) *pending &= ~bit;   // never fits at this speed
+    if (!loraFits(fields, &bare, max)) {                  // never fits at this speed
+      *pending &= ~bit;
+      if (dropped) *dropped |= bit;
+    }
     texts[i].bare[0] = '\0';
   }
   if (sendCore || added) return loraEncode(fields, &core, buf, max);

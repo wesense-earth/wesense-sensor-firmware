@@ -3,7 +3,6 @@
 #pragma once
 #include <Preferences.h>
 #include "settings.h"
-#include "lora_split.h"
 
 // Identity
 char COUNTRY_CODE[3] = "";             // ISO 3166-1, lowercase: nz, au, gb
@@ -151,7 +150,6 @@ static const char* settingsMissing() {
   if (ENABLE_WIFI && !wifi_ssid[0]) return "wifi_ssid";
   if (ENABLE_WIFI && ENABLE_MQTT && !mqtt_server[0]) return "mqtt_server";
   if (!DISABLE_LORAWAN && !LORA_REGION[0]) return "lora_region";
-  if (!DISABLE_LORAWAN && !loraSfAllowed(LORA_REGION, lora_sf)) return "lora_sf";
   return NULL;
 }
 

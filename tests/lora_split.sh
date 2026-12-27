@@ -56,10 +56,11 @@ static Details details() {
 }
 
 struct Got { int packets, located, name, version, info, url; };
+static uint8_t lastDropped;
 static Got collect(size_t max) {
   Details full = details();
-  uint8_t pending = LORA_DETAILS_ALL, buf[255]; size_t len; Got g = {0, 0, 0, 0, 0, 0};
-  while ((len = loraDetailsPacket(full, &pending, buf, max)) > 0) {
+  uint8_t pending = LORA_DETAILS_ALL, buf[255]; lastDropped = 0; size_t len; Got g = {0, 0, 0, 0, 0, 0};
+  while ((len = loraDetailsPacket(full, &pending, buf, max, &lastDropped)) > 0) {
     assert(len <= max && ++g.packets < 10);
     Details d = wesense_homebrew_v2_DeviceMetadataV2_init_zero;
     pb_istream_t in = pb_istream_from_buffer(buf, len);
@@ -84,6 +85,7 @@ int main() {
 
   Got slow = collect(53);
   assert(slow.located >= 1 && slow.name == 1 && slow.version == 1 && slow.info == 0 && slow.url == 0);
+  assert(lastDropped == (8 | 16));   // the information and the link, to say so in the log
   Got fast = collect(222);
   assert(fast.packets == 2 && fast.located == 2 && fast.name == 1 && fast.info == 1 && fast.url == 1);
   uint8_t pending = LORA_DETAILS_ALL;
@@ -93,6 +95,13 @@ int main() {
   assert(loraSfAllowed("US915", 0) && loraSfAllowed("US915", 9) && loraSfAllowed("AU915", 12));
   assert(loraDrForSf("AU915", 9) == 3 && loraDrForSf("US915", 7) == 3 && loraDrForSf("EU868", 12) == 0);
   assert(loraSfForDr("US915", 3) == 7 && loraSfForDr("AU915", 5) == 7);
+  // The fast rates above those are wider, not a lower spreading factor.
+  assert(loraSfForDr("US915", 4) == 8 && loraSfForDr("AU915", 6) == 8 && loraSfForDr("EU868", 6) == 7);
+  // RadioLib's figure wraps round when nothing fits (SF11 on AU915 with the 0.4 s limit: 243 of 51).
+  assert(loraRoomFor(243, 51) == 0 && loraRoomFor(252, 51) == 0 && loraRoomFor(51, 51) == 51 && loraRoomFor(11, 51) == 11);
+
+  // RadioLib's timers break when millis() wraps at 49.7 days; restart well before.
+  assert(!loraMustRestart(0) && !loraMustRestart(44UL * 86400000UL) && loraMustRestart(46UL * 86400000UL));
   puts("PASS  LoRaWAN splitting and speeds");
 }
 CPP
