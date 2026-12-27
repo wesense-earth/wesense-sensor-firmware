@@ -106,10 +106,12 @@ int main() {
   // RadioLib's figure wraps round when nothing fits (SF11 on AU915 with the 0.4 s limit: 243 of 51).
   assert(loraRoomFor(243, 51) == 0 && loraRoomFor(252, 51) == 0 && loraRoomFor(51, 51) == 51 && loraRoomFor(11, 51) == 11);
 
-  // The wait left is right even when the clock wraps (49.7 days) between sending and asking.
-  assert(loraWaitLeft(1000, 400, 5000) == 4400 && loraWaitLeft(9000, 400, 5000) == 0);
-  assert(loraWaitLeft(100, 0xFFFFFF00u, 5000) == 5000 - 356);
-  assert(loraWaitLeft(10000, 0xFFFFFF00u, 5000) == 0);
+  // Join counters as RadioLib 7 saved them (14 bytes, low byte first): 0x0102 joins sent, 0x030405 accepted.
+  const uint8_t old[14] = {4, 0, 0, 0, 1, 0, 0, 0x02, 0x01, 0x05, 0x04, 0x03, 0, 0};
+  uint16_t dev = 0;
+  uint32_t join = 0;
+  loraOldJoinCounters(old, &dev, &join);
+  assert(dev == 0x0102 && join == 0x030405);
   // A fixed speed is used to join too, but no join request may be longer than the region allows.
   assert(loraJoinSfFixed("AU915", 12) == 10 && loraJoinSfFixed("AS923", 11) == 10 && loraJoinSfFixed("AU915", 7) == 7);
   assert(loraJoinSfFixed("EU868", 12) == 12 && loraJoinSfFixed("US915", 9) == 9);

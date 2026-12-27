@@ -27,10 +27,10 @@ inline int loraSfForDr(const char* region, int dr) {
 // anything over what the speed can carry at all means no room.
 inline size_t loraRoomFor(size_t reported, size_t most) { return reported > most ? 0 : reported; }
 
-// Milliseconds still to wait, for a clock that wraps at 49.7 days.
-inline uint32_t loraWaitLeft(uint32_t now, uint32_t since, uint32_t wait) {
-  uint32_t elapsed = now - since;
-  return elapsed >= wait ? 0 : wait - elapsed;
+// The join counters from the 14 bytes RadioLib 7 saved: join requests sent, and the last accept.
+inline void loraOldJoinCounters(const uint8_t* saved, uint16_t* sent, uint32_t* accepted) {
+  *sent = saved[7] | saved[8] << 8;
+  *accepted = saved[9] | saved[10] << 8 | (uint32_t)saved[11] << 16;
 }
 
 // The slowest speed a join request may be sent at: longer ones exceed the airtime limit.
