@@ -1,5 +1,5 @@
 // The settings page: reads and writes a board's settings over USB serial (protocol: src/settings.h).
-import { BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, harmless, loraSfProblem, GROUPS } from './fields.js';
+import { PUBLIC_LOGIN, wantsPublicLogin, BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, harmless, loraSfProblem, GROUPS } from './fields.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -155,6 +155,12 @@ function control(key, choices, value) {
   return el('input', { name: key, value: value === '*' ? '' : value });
 }
 
+function publicLoginButton() {
+  const button = el('button', { type: 'button', className: 'quiet', textContent: 'Use the public WeSense login' });
+  button.addEventListener('click', () => { fill(PUBLIC_LOGIN); remember(); mark(); });
+  return el('p', {}, button, el('small', {}, ' Sends your readings to the public map. It cannot send commands to sensors.'));
+}
+
 function show(values) {
   original = values;
   const sections = [];
@@ -166,6 +172,7 @@ function show(values) {
       : el('fieldset', {}, el('legend', {}, group.title));
     if (group.intro) head.append(el('p', {}, group.intro));
     head.append(el('div', { className: 'grid' }, ...rows));
+    if (rows.length && group.fields.some(([key]) => key === 'mqtt_user')) head.append(publicLoginButton());
     sections.push(head);
   }
   const hidden = BOARD_KEYS.filter((key) => key in values).map((key) => el('input', { type: 'hidden', name: key, value: values[key] }));
@@ -306,10 +313,14 @@ async function connect(done = '') {
     const saved = JSON.parse(localStorage.getItem(CACHE) ?? '{}').values;
     // A new board gets everything remembered; one already set up only what it is missing.
     const skip = values.country ? [...PER_SENSOR, ...Object.keys(values).filter((k) => values[k] !== '')] : PER_SENSOR;
-    const filled = saved ? fill(saved, skip) : 0;
+    let filled = saved ? fill(saved, skip) : 0;
+    const form = $('settings').elements;
+    if (form.mqtt_user && wantsPublicLogin(values, { mqtt_server: form.mqtt_server.value, mqtt_user: form.mqtt_user.value })) {
+      filled += fill(PUBLIC_LOGIN);
+    }
     mark();
     say(`${done}The board is ready: ${info}. The form shows what is on the board; passwords and keys show only as set or not set.`
-      + (filled ? ` Highlighted: ${filled} field(s) filled in from last time, not on the board until you save.` : ''));
+      + (filled ? ` Highlighted: ${filled} field(s) filled in for you, not on the board until you save.` : ''));
     $('settings').scrollIntoView({ behavior: 'smooth' });
   } catch (e) {
     say(`${done}Could not connect: ${e.message}`);

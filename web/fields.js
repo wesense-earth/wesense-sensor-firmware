@@ -24,6 +24,12 @@ export const HARMLESS = ['country', 'subdivision', 'name_prefix', 'location', 'd
   'latitude', 'longitude', 'altitude', 'gps_time', 'gmt_offset', 'dst_offset', 'battery', 'battery_pin', 'above_3000m', 'sht4x_model', 'lora_sf'];
 export const harmless = (key) => key.startsWith('no_') || HARMLESS.includes(key);
 
+// The WeSense server's published login. It can send readings and nothing else, so it is no secret.
+export const PUBLIC_LOGIN = { mqtt_server: 'mqtt.wesense.earth', mqtt_user: 'public-sensor', mqtt_password: 'wesense-public' };
+// Filled in by itself only for a board not set up yet, with no login of its own, going to that server.
+export const wantsPublicLogin = (board, form) => !board.country && !board.mqtt_user && !form.mqtt_user
+  && form.mqtt_server === PUBLIC_LOGIN.mqtt_server;
+
 // The US band has nothing usable slower than SF9. The firmware holds the same rule (src/lora_split.h).
 export const loraSfProblem = (region, sf) => region === 'US915' && Number(sf) > 9
   ? 'LoRaWAN speed: in North America (US915) choose Automatic or SF7 to SF9.' : '';
