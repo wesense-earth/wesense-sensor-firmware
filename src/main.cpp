@@ -28,6 +28,7 @@ const unsigned long POST_TX_DELAY_MS = 100;               // Brief delay after T
 const bool INCLUDE_LOCATION_IN_MQTT = true;       // Include location in MQTT payload
 #include "location_privacy.h"
 #include "battery_adc.h"
+#include "owner_login.h"
 #include "sht4x_variant.h"
 #include "median_read.h"
 #include "sensor_health.h"
@@ -283,6 +284,9 @@ String getSanitizedHostname();
 void otaRequest(const String& payload);
 void handleSystemStatus(const String& payload);
 void handleSystemPower(const String& payload);
+void handleSystemLogin(const String& payload);
+void announceToOwner();
+void ownerLoginLoop();
 void batteryMonitoringBegin();
 void handleFactoryReset(const String& payload);
 void handleTestingMode(bool enable, const String& payload);
@@ -4793,6 +4797,7 @@ void reconnect() {
 
     // Subscribe to command topics
     subscribeToCommandTopics();
+    announceToOwner();
 
     publishAllDiscoveryConfigs(); // Re-publish discovery on reconnect
   } else {
@@ -4847,7 +4852,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     Serial.print("MQTT Command: Received on topic: ");
     Serial.println(topicStr);
     Serial.print("MQTT Command: Payload: ");
-    Serial.println(message);
+    Serial.println(topicStr.endsWith("/command/system/login") ? String("(not shown)") : message);
   }
   
   // Parse command topic structure: deviceTopicPrefix + "/command/category/target/action"
@@ -4954,6 +4959,8 @@ void processSystemCommand(const String& commandPath, const String& payload) {
     handleSystemStatus(payload);
   } else if (commandPath == "power") {
     handleSystemPower(payload);
+  } else if (commandPath == "login") {
+    handleSystemLogin(payload);
   } else if (commandPath == "update") {
     otaRequest(payload);
   } else if (commandPath == "factory_reset") {
@@ -5561,6 +5568,58 @@ void handleSystemRestart(const String& payload) {
   publishCommandResult("SUCCESS", "System restart initiated. Device will reboot in 3 seconds.", "system/restart");
   delay(3000);
   ESP.restart();
+}
+
+// A board with an owner login says where it is, on a topic only its owner can read.
+void announceToOwner() {
+  char mac[13];
+  snprintf(mac, sizeof(mac), "%012llx", getMacAsUint64());
+  if (!isOwnerLogin(mqtt_user, mac)) return;
+  String name = getNodeName();
+  name.replace("\\", "");
+  name.replace("\"", "'");
+  String topic = "wesense/own/" + String(mqtt_user).substring(4, 20) + "/" + mac;
+  String about = String("{\"topic\":\"") + deviceTopicPrefix + "\",\"name\":\"" + name + "\",\"version\":\"" + FW_VERSION + "\"}";
+  client.publish(topic.c_str(), about.c_str(), true);
+}
+
+// The owner login received over MQTT, waiting for the main loop: the connection that
+// delivered it cannot be replaced from inside its own callback.
+static char pendingUser[65] = "", pendingPassword[65] = "";
+
+void handleSystemLogin(const String& payload) {
+  char mac[13];
+  snprintf(mac, sizeof(mac), "%012llx", getMacAsUint64());
+  if (!parseOwnerLogin(payload.c_str(), mac, pendingUser, pendingPassword)) {
+    pendingUser[0] = 0;
+    publishCommandResult("ERROR", "Send this board's owner login: own-<owner>-" + String(mac) + " <password>", "system/login");
+  }
+}
+
+// Tries the new login and keeps it only if the server accepts it, so a wrong one
+// cannot leave a board out of reach.
+void ownerLoginLoop() {
+  if (!pendingUser[0] || !client.connected()) return;
+  client.disconnect();
+  bool accepted = client.connect(mqttClientID, pendingUser, pendingPassword);
+  bool saved = accepted && settingsSave("mqtt_password", pendingPassword) && settingsSave("mqtt_user", pendingUser);
+  if (saved) {
+    strcpy(mqtt_user, pendingUser);
+    strcpy(mqtt_password, pendingPassword);
+  } else {
+    if (accepted) {
+      client.disconnect();
+      settingsSave("mqtt_password", mqtt_password);
+      settingsSave("mqtt_user", mqtt_user);
+    }
+    client.connect(mqttClientID, mqtt_user, mqtt_password);
+  }
+  pendingUser[0] = pendingPassword[0] = 0;
+  if (!client.connected()) return;   // the usual reconnect takes over
+  subscribeToCommandTopics();
+  announceToOwner();
+  if (saved) publishCommandResult("SUCCESS", "Owner login saved", "system/login");
+  else publishCommandResult("ERROR", accepted ? "Could not write to flash" : "The server refused that login (owned by someone else, or not approved yet)", "system/login");
 }
 
 // Whether the node runs from a battery. Saved and applied at once.
@@ -10145,6 +10204,7 @@ uint32_t readAllSensors() {
 // ======================
 void loop() {
   esp_task_wdt_reset();
+  ownerLoginLoop();
   otaLoop();
   settingsSerial();
 
