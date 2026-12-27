@@ -97,6 +97,12 @@ int main() {
   assert(loraSfForDr("US915", 3) == 7 && loraSfForDr("AU915", 5) == 7);
   // The fast rates above those are wider, not a lower spreading factor.
   assert(loraSfForDr("US915", 4) == 8 && loraSfForDr("AU915", 6) == 8 && loraSfForDr("EU868", 6) == 7);
+  // Automatic joining goes one step slower after each failure, as far as a join fits, then starts over.
+  { int eu[] = {9, 10, 11, 12, 9}, au[] = {9, 10, 9, 10, 9};
+    for (int i = 0; i < 5; i++)
+      assert(loraJoinSf("EU868", i) == eu[i] && loraJoinSf("AU915", i) == au[i] &&
+             loraJoinSf("US915", i) == au[i] && loraJoinSf("AS923", i) == au[i]); }
+
   // RadioLib's figure wraps round when nothing fits (SF11 on AU915 with the 0.4 s limit: 243 of 51).
   assert(loraRoomFor(243, 51) == 0 && loraRoomFor(252, 51) == 0 && loraRoomFor(51, 51) == 51 && loraRoomFor(11, 51) == 11);
 

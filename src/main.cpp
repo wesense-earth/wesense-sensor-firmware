@@ -1010,7 +1010,7 @@ static uint8_t loraPacketNo = 0;          // within the current set
 static uint8_t lora_packets_last = 0;     // reading packets in the last set
 static int lora_sf_now = 0;               // SF of the last uplink, 0 before one
 static char lora_problem[40] = "";        // why nothing can be sent, or empty
-static void applyLoraSpeed(bool joined);
+static void applyLoraSpeed(int joinedSf);
 static void loraDropSet();
 
 // LoRaWAN debug/status tracking
@@ -1220,7 +1220,7 @@ void initializeLoRaWAN() {
       lastLoRaWANTransmission = 0;
       Serial.println(F("LoRaWAN: Session restored - will transmit after sensor warmup"));
 
-      applyLoraSpeed(false);
+      applyLoraSpeed(0);
     } else {
       Serial.println(F("LoRaWAN: Session restore failed - will perform full OTAA join"));
     }
@@ -1230,12 +1230,13 @@ void initializeLoRaWAN() {
   Serial.flush();
 }
 
-// The data rate rules for this join or restored session. Automatic starts at SF9 and lets the
-// network and ADR move it; a restored session keeps the rate it had reached.
-static void applyLoraSpeed(bool joined) {
+// The data rate rules for this join or restored session. Automatic starts at the speed that
+// joined and lets the network and ADR move it; a restored session (joinedSf 0) keeps the rate
+// it had reached.
+static void applyLoraSpeed(int joinedSf) {
   if (!loraSfAllowed(LORA_REGION, lora_sf)) return;   // reported when the set is due
   node->setADR(lora_sf == 0);
-  int sf = lora_sf ? lora_sf : (joined ? 9 : 0);
+  int sf = lora_sf ? lora_sf : joinedSf;
   if (sf && node->setDatarate(loraDrForSf(LORA_REGION, sf)) != RADIOLIB_ERR_NONE) {
     Serial.printf("LoRaWAN: could not set SF%d\n", sf);
   }
@@ -1300,8 +1301,11 @@ void sendLoRaWANData() {
     lorawan_receiving = false;
     
     // Attempt OTAA activation (this sends join request and waits for accept)
-    // A fixed speed applies to joining too: it may be the only one that reaches the gateway.
-    if (lora_sf && loraSfAllowed(LORA_REGION, lora_sf)) node->setDatarate(loraDrForSf(LORA_REGION, lora_sf));
+    // The speed applies to joining too: a slow one may be all that reaches the gateway.
+    static int joinFailures = 0;
+    int joinSf = lora_sf && loraSfAllowed(LORA_REGION, lora_sf) ? lora_sf : loraJoinSf(LORA_REGION, joinFailures);
+    node->setDatarate(loraDrForSf(LORA_REGION, joinSf));
+    Serial.printf("LoRaWAN: joining at SF%d\n", joinSf);
     int joinState = node->activateOTAA();
     saveLoRaNonces();
     
@@ -1315,7 +1319,8 @@ void sendLoRaWANData() {
       Serial.println(F("LoRaWAN: *** JOIN SUCCESSFUL! ***"));
       Serial.println(F("LoRaWAN: Connected to TTN gateway"));
 
-      applyLoraSpeed(joinState == RADIOLIB_LORAWAN_NEW_SESSION);
+      applyLoraSpeed(joinState == RADIOLIB_LORAWAN_NEW_SESSION ? joinSf : 0);
+      joinFailures = 0;
       loraDropSet();
 
       lorawan_tx_success++;
@@ -1329,6 +1334,7 @@ void sendLoRaWANData() {
       Serial.println(F("LoRaWAN: Will retry in 30 seconds..."));
       Serial.println(F("LoRaWAN: Check credentials and gateway coverage"));
       lorawan_tx_failed++;
+      joinFailures++;
     }
     Serial.println(F("----------------------------------"));
     Serial.flush();

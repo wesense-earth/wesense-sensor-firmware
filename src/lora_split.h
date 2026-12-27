@@ -31,6 +31,13 @@ inline size_t loraRoomFor(size_t reported, size_t most) { return reported > most
 // 49.7 days. A node that stays awake restarts before then.
 inline bool loraMustRestart(unsigned long upMs) { return upMs > 45UL * 86400000UL; }
 
+// The speed for an automatic join: SF9, one step slower after each failure as far as a join
+// request fits the region's rules, then SF9 again so an outage does not leave the node slow.
+inline int loraJoinSf(const char* region, int failures) {
+  bool shortAirtime = !strcmp(region, "US915") || !strcmp(region, "AU915") || !strcmp(region, "AS923");
+  return 9 + failures % ((shortAirtime ? 10 : 12) - 9 + 1);
+}
+
 inline size_t loraEncode(const pb_msgdesc_t* fields, const void* msg, uint8_t* buf, size_t max) {
   pb_ostream_t out = pb_ostream_from_buffer(buf, max);
   return pb_encode(&out, fields, msg) ? out.bytes_written : 0;
