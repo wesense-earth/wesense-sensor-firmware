@@ -3,7 +3,7 @@
 const LETTERS = '0123456789abcdefghjkmnpqrstvwxyz';   // no i, l, o or u: easy to copy by hand
 
 export const newOwnerKey = () => [...crypto.getRandomValues(new Uint8Array(32))]
-  .map((byte) => LETTERS[byte % LETTERS.length]).join('').match(/.{4}/g).join('-');
+  .map((byte) => LETTERS[byte & 31]).join('').match(/.{4}/g).join('-');
 
 export const tidyKey = (key) => key.toLowerCase().replace(/[\s-]/g, '');
 
