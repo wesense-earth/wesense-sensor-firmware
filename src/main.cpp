@@ -10083,7 +10083,7 @@ uint32_t readAllSensors() {
       Serial.printf("Battery ADC: %.2f V on GPIO%d is not a battery - check the cell, divider and pin\n",
         batteryVoltage, batterySensePin);
     } else {
-      float batteryPercent = batteryPercentFromVolts(batteryVoltage);
+      float batteryPercent = batteryPercentFromVolts(batteryVoltage, BOARD_IS_SOLAR_NODE);
       Serial.printf("Battery ADC: %.2f V, Level: %.0f%%\n", batteryVoltage, batteryPercent);
       // Priority 2: an INA219, if fitted, keeps the single voltage slot
       updateSensorReading("voltage", batteryVoltage, "BATTERY_ADC", 2, "battery_voltage");

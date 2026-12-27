@@ -64,6 +64,7 @@ bool DISABLE_TMP117_TEMPERATURE = false, DISABLE_SHT4X_TEMPERATURE = false, DISA
 bool NODE_ABOVE_3000M = false;
 bool FORCE_TBEAM_T3_S3_V12 = false;
 bool BOARD_IS_BEETLE_C6 = false;
+bool BOARD_IS_SOLAR_NODE = false;       // WeSense solar node: its own battery curve
 char SHT4X_FORCE[6] = "";              // empty: read the model from the sensor's serial number
 
 // Remote access
@@ -121,7 +122,7 @@ static const Setting SETTINGS[] = {
   S_BOOL("no_bme680_h", DISABLE_BME680_HUMIDITY), S_BOOL("no_bmp280_t", DISABLE_BMP280_TEMPERATURE),
   S_BOOL("no_bmp390_t", DISABLE_BMP390_TEMPERATURE), S_BOOL("no_ms5611_t", DISABLE_MS5611_TEMPERATURE),
   S_BOOL("no_cm1106_co2", DISABLE_CM1106C_CO2), S_BOOL("no_c8co2_co2", DISABLE_C8_CO2_CO2),
-  S_BOOL("above_3000m", NODE_ABOVE_3000M), S_BOOL("tbeam_t3s3", FORCE_TBEAM_T3_S3_V12), S_BOOL("beetle_c6", BOARD_IS_BEETLE_C6),
+  S_BOOL("above_3000m", NODE_ABOVE_3000M), S_BOOL("tbeam_t3s3", FORCE_TBEAM_T3_S3_V12), S_BOOL("beetle_c6", BOARD_IS_BEETLE_C6), S_BOOL("solar_node", BOARD_IS_SOLAR_NODE),
   S_TEXT("sht4x_model", SHT4X_FORCE),
   S_BOOL("telnet_on", ENABLE_SECURE_TELNET), S_SECRET("telnet_pass", TELNET_PASSWORD),
   S_TEXT("telnet_ip", ALLOWED_TELNET_IP), S_BOOL("syslog_on", ENABLE_SYSLOG), S_TEXT("syslog_host", SYSLOG_SERVER),

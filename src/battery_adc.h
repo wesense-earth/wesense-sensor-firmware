@@ -31,11 +31,17 @@ inline bool batteryMustWait(float volts, bool recovering) {
   return volts >= BATTERY_MIN_PRESENT_V && volts < (recovering ? BATTERY_RESUME_V : BATTERY_STOP_V);
 }
 
-// shortcut: resting-voltage table, reads high while charging and low under load; use a fuel gauge if that matters.
-inline float batteryPercentFromVolts(float volts) {
-  static const float V[] = {3.30f, 3.61f, 3.69f, 3.73f, 3.77f, 3.79f, 3.82f, 3.87f, 3.92f, 3.98f, 4.06f, 4.20f};
-  static const float P[] = {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
-  const int n = sizeof(V) / sizeof(V[0]);
+// The WeSense solar node curve was measured by running its AliExpress 1000 mAh LiPo flat at about
+// 45 mA, with 0% at BATTERY_STOP_V. Every other board gets a generic resting-voltage table.
+// shortcut: reads high while charging and low under load; use a fuel gauge if that matters.
+inline float batteryPercentFromVolts(float volts, bool solarNode) {
+  static const float GENERIC_V[] = {3.30f, 3.61f, 3.69f, 3.73f, 3.77f, 3.79f, 3.82f, 3.87f, 3.92f, 3.98f, 4.06f, 4.20f};
+  static const float GENERIC_P[] = {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
+  static const float SOLAR_V[] = {3.40f, 3.56f, 3.74f, 3.83f, 3.87f, 3.89f, 3.97f, 4.03f, 4.15f};
+  static const float SOLAR_P[] = {0, 10, 20, 30, 40, 50, 60, 80, 100};
+  const float* V = solarNode ? SOLAR_V : GENERIC_V;
+  const float* P = solarNode ? SOLAR_P : GENERIC_P;
+  const int n = solarNode ? sizeof(SOLAR_V) / sizeof(SOLAR_V[0]) : sizeof(GENERIC_V) / sizeof(GENERIC_V[0]);
   if (volts <= V[0]) return 0;
   for (int i = 1; i < n; i++) {
     if (volts < V[i]) return P[i - 1] + (P[i] - P[i - 1]) * (volts - V[i - 1]) / (V[i] - V[i - 1]);
