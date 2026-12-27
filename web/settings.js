@@ -1,5 +1,6 @@
 // The settings page: reads and writes a board's settings over USB serial (protocol: src/settings.h).
 import { PUBLIC_LOGIN, wantsPublicLogin, BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, harmless, loraSfProblem, GROUPS } from './fields.js';
+import { newOwnerKey, boardLogin, topicMac } from './owner.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -309,6 +310,8 @@ async function connect(done = '') {
       else if (line.includes('=')) values[line.slice(4, line.indexOf('='))] = line.slice(line.indexOf('=') + 1);
     }
     show(values);
+    connectedId = info.match(/\bid=([0-9a-f]+)/)?.[1] ?? '';
+    $('own-says').textContent = '';
     $('connect').hidden = true;
     const saved = JSON.parse(localStorage.getItem(CACHE) ?? '{}').values;
     // A new board gets everything remembered; one already set up only what it is missing.
@@ -342,6 +345,30 @@ $('logs').addEventListener('click', async () => {
 $('disconnect').addEventListener('click', async () => { await closeLink(); say('Disconnected.'); });
 $('restart').addEventListener('click', () => restartBoard(link.port));
 $('download-log').addEventListener('click', () => download('wesense-board-log.txt', $('log').textContent, 'text/plain'));
+
+// ---- Owner key ----
+// The key is never remembered by this page and never sent to a board.
+let connectedId = '';
+const ownSays = (text) => { $('own-says').textContent = text; };
+$('own-new').addEventListener('click', () => {
+  $('own-key').value = newOwnerKey();
+  ownSays('Write this key down or save it now, before you use it. It is shown only here.');
+});
+$('own-copy').addEventListener('click', async () => {
+  await navigator.clipboard.writeText($('own-key').value);
+  ownSays('Copied. Paste it somewhere safe.');
+});
+$('own-save').addEventListener('click', () => download('wesense-owner-key.txt', `${$('own-key').value}\n`, 'text/plain'));
+$('own-use').addEventListener('click', async () => {
+  try {
+    fill(await boardLogin($('own-key').value, connectedId));
+    mark();
+    ownSays('Login filled in (highlighted). Save to put it on the board. A board that is already on the public map stops '
+      + `sending until the server's operator approves it: send them its ID, ${topicMac(connectedId)}.`);
+  } catch (e) {
+    ownSays(e.message);
+  }
+});
 
 // ---- Flashing ----
 $('flash').addEventListener('click', () => {

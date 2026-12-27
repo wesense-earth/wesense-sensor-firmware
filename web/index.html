@@ -98,6 +98,17 @@
   <form id="settings" hidden>
     <h2>Settings</h2>
     <div id="fields"></div>
+    <fieldset id="own">
+      <legend>Own this board (optional)</legend>
+      <p>With an owner key, the board sends readings only as itself, takes commands only from you, and nobody else can
+        use its place. One key covers all your boards. There is no account: keep the key, because it cannot be recovered.</p>
+      <p><button type="button" id="own-new" class="quiet">Create a new owner key</button></p>
+      <label>Owner key <input id="own-key" autocomplete="off" spellcheck="false" placeholder="paste your key, or create one"></label>
+      <p><button type="button" id="own-copy" class="quiet">Copy the key</button>
+        <button type="button" id="own-save" class="quiet">Save the key to a file</button></p>
+      <p><button type="button" id="own-use">Use this key for this board</button></p>
+      <p id="own-says" role="status"></p>
+    </fieldset>
     <button type="submit" id="save">Save and restart the board</button>
     <fieldset>
       <legend>Your copy of these settings</legend>
