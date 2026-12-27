@@ -1312,7 +1312,8 @@ void sendLoRaWANData() {
     // Attempt OTAA activation (this sends join request and waits for accept)
     // The speed applies to joining too: a slow one may be all that reaches the gateway.
     static int joinFailures = 0;
-    int joinSf = lora_sf && loraSfAllowed(LORA_REGION, lora_sf) ? lora_sf : loraJoinSf(LORA_REGION, joinFailures);
+    int joinSf = lora_sf && loraSfAllowed(LORA_REGION, lora_sf) ? loraJoinSfFixed(LORA_REGION, lora_sf)
+                                                                 : loraJoinSf(LORA_REGION, joinFailures);
     node->setDatarate(loraDrForSf(LORA_REGION, joinSf));
     Serial.printf("LoRaWAN: joining at SF%d\n", joinSf);
     int joinState = node->activateOTAA();
