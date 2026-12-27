@@ -15,8 +15,7 @@
  * - LoRa: Minimal SensorReadingV2 for readings + DeviceMetadataV2 on boot/daily
  *
  * Payload sizes:
- * - LoRa minimal (5 sensors): ~49 bytes (fits DR3)
- * - LoRa standard (8 sensors): ~70 bytes (fits DR4)
+ * - LoRa: about 14 bytes plus 11-13 per measurement; lora_split.h cuts it to fit the radio speed
  * - WiFi full (14 sensors): ~170-330 bytes (depends on node_info usage)
  */
 
@@ -417,6 +416,9 @@ public:
 
     uint8_t getMeasurementCount() const { return measurementCount; }
 
+    // LoRaWAN cuts this into packets (lora_split.h).
+    const wesense_homebrew_v2_SensorReadingV2& message() const { return msg; }
+
     TransportMode getTransportMode() const { return transportMode; }
 
     /**
@@ -517,17 +519,8 @@ public:
         return true;
     }
 
-    // Location matters most (readings are dropped without it), so give up the long texts first.
-    size_t encodeToFit(uint8_t* buffer, size_t bufferSize) {
-        size_t size = 0;
-        if (!pb_get_encoded_size(&size, wesense_homebrew_v2_DeviceMetadataV2_fields, &msg)) return 0;
-        if (size > bufferSize) {
-            msg.node_info_url[0] = '\0';
-            pb_get_encoded_size(&size, wesense_homebrew_v2_DeviceMetadataV2_fields, &msg);
-        }
-        if (size > bufferSize) msg.node_info[0] = '\0';
-        return encode(buffer, bufferSize);
-    }
+    // LoRaWAN cuts this into packets (lora_split.h).
+    const wesense_homebrew_v2_DeviceMetadataV2& message() const { return msg; }
 
     /**
      * Encode the metadata message

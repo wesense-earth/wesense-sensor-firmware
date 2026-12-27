@@ -1,5 +1,5 @@
 // The settings page: reads and writes a board's settings over USB serial (protocol: src/settings.h).
-import { BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, harmless, GROUPS } from './fields.js';
+import { BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, harmless, loraSfProblem, GROUPS } from './fields.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -446,6 +446,9 @@ $('load-file').addEventListener('change', async (event) => {
 
 $('settings').addEventListener('submit', async (event) => {
   event.preventDefault();
+  const form = $('settings').elements;
+  const problem = loraSfProblem(form.lora_region?.value, form.lora_sf?.value);
+  if (problem) return say(problem);
   remember();
   let saved = 0;
   $('save').disabled = true;

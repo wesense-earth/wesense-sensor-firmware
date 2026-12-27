@@ -28,6 +28,7 @@ bool mqtt_tls = true;
 
 // LoRaWAN
 char LORA_REGION[6] = "";              // AU915, EU868, US915, AS923, IN865, KR920 or CN470
+int lora_sf = 0;                       // LoRaWAN speed: 0 automatic, or a fixed SF7 to SF12
 uint8_t USER_APPEUI[8] = {0};
 uint8_t USER_DEVEUI[8] = {0};
 uint8_t USER_APPKEY[16] = {0};
@@ -98,7 +99,7 @@ static const Setting SETTINGS[] = {
   S_TEXT("wifi_ssid", wifi_ssid), S_SECRET("wifi_password", wifi_password),
   S_TEXT("mqtt_server", mqtt_server), S_INT("mqtt_port", mqtt_port, 1, 65535),
   S_TEXT("mqtt_user", mqtt_user), S_SECRET("mqtt_password", mqtt_password), S_BOOL("mqtt_tls", mqtt_tls),
-  S_TEXT("lora_region", LORA_REGION), S_HEX("app_eui", USER_APPEUI), S_HEX("dev_eui", USER_DEVEUI),
+  S_TEXT("lora_region", LORA_REGION), S_INT("lora_sf", lora_sf, 0, 12), S_HEX("app_eui", USER_APPEUI), S_HEX("dev_eui", USER_DEVEUI),
   S_HEX("app_key", USER_APPKEY),
   S_FLOAT("latitude", FIXED_LATITUDE, -90, 90), S_FLOAT("longitude", FIXED_LONGITUDE, -180, 180),
   S_FLOAT("altitude", FIXED_ALTITUDE, -500, 9000), S_INT("gps_privacy", gps_privacy, 0, 2),
