@@ -48,6 +48,9 @@ inline int loraJoinSf(const char* region, int failures) {
   return 9 + failures % (loraSlowestJoinSf(region) - 9 + 1);
 }
 
+// sendReceive answers 1 or 2 when a reply arrived, and -1117/-1118 for two kinds of success.
+inline bool loraIsError(int code) { return code < 0 && code != -1117 && code != -1118; }
+
 inline size_t loraEncode(const pb_msgdesc_t* fields, const void* msg, uint8_t* buf, size_t max) {
   pb_ostream_t out = pb_ostream_from_buffer(buf, max);
   return pb_encode(&out, fields, msg) ? out.bytes_written : 0;

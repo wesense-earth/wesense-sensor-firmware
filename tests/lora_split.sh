@@ -113,6 +113,9 @@ int main() {
   // A fixed speed is used to join too, but no join request may be longer than the region allows.
   assert(loraJoinSfFixed("AU915", 12) == 10 && loraJoinSfFixed("AS923", 11) == 10 && loraJoinSfFixed("AU915", 7) == 7);
   assert(loraJoinSfFixed("EU868", 12) == 12 && loraJoinSfFixed("US915", 9) == 9);
+  // RadioLib answers above zero when a reply came in, and below zero for two kinds of success.
+  assert(!loraIsError(0) && !loraIsError(1) && !loraIsError(2) && !loraIsError(-1117) && !loraIsError(-1118));
+  assert(loraIsError(-1101) && loraIsError(-1114));
   puts("PASS  LoRaWAN splitting and speeds");
 }
 CPP

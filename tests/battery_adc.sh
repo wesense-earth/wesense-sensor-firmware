@@ -9,8 +9,16 @@ cat > "$dir/t.cpp" <<'CPP'
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include "battery_adc.h"
 int main() {
+    // An update needs a charged cell, or no cell at all: a board cannot be running from one under 2 V.
+    assert(batteryAllowsUpdate(0) && batteryAllowsUpdate(1.9f) && batteryAllowsUpdate(3.8f));
+    assert(!batteryAllowsUpdate(2.5f) && !batteryAllowsUpdate(3.6f));
+    // The power command.
+    assert(!strcmp(powerSetting("battery"), "1") && !strcmp(powerSetting("mains"), "0"));
+    assert(!powerSetting("") && !powerSetting("1") && !powerSetting("Battery "));
+
     assert(batteryPercentFromVolts(2.5f) == 0);
     assert(batteryPercentFromVolts(3.30f) == 0);
     assert(batteryPercentFromVolts(3.82f) == 50);

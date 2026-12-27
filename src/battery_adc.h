@@ -1,6 +1,7 @@
 // Charge estimate for a single lithium cell from its voltage.
 #pragma once
 #include <stdint.h>
+#include <string.h>
 
 // Below this the pin is not reading a cell (unconnected, no battery or wrong pin).
 const float BATTERY_MIN_PRESENT_V = 2.0f;
@@ -10,6 +11,21 @@ const float BATTERY_MIN_PRESENT_V = 2.0f;
 const float BATTERY_STOP_V = 3.40f;
 const float BATTERY_RESUME_V = 3.60f;
 const uint32_t BATTERY_WAIT_SECONDS = 300;
+
+// Charge needed to install an update without browning out part way.
+const float OTA_MIN_BATTERY_V = 3.70f;
+
+// A pin reading under BATTERY_MIN_PRESENT_V is not a cell the board is running from.
+inline bool batteryAllowsUpdate(float volts) {
+  return volts < BATTERY_MIN_PRESENT_V || volts >= OTA_MIN_BATTERY_V;
+}
+
+// The "battery" setting for a system/power command, or NULL if the payload is not one.
+inline const char* powerSetting(const char* payload) {
+  if (!strcmp(payload, "battery")) return "1";
+  if (!strcmp(payload, "mains")) return "0";
+  return 0;
+}
 
 inline bool batteryMustWait(float volts, bool recovering) {
   return volts >= BATTERY_MIN_PRESENT_V && volts < (recovering ? BATTERY_RESUME_V : BATTERY_STOP_V);

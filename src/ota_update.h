@@ -19,7 +19,6 @@ const uint32_t OTA_HEALTHY_FOR_MS = 60000;    // ...by holding MQTT for 1 min
 const uint32_t OTA_STALL_MS = 30000;
 const uint32_t OTA_FIRST_CHECK_MS = 300000;
 const uint32_t OTA_CHECK_EVERY_MS = 86400000;
-const float OTA_MIN_BATTERY_V = 3.70f;
 const uint32_t OTA_MAX_TRIES = 3;             // downloads of one release before giving up on it
 
 // Stops the Arduino core from accepting new firmware before we have tested it.
@@ -61,7 +60,7 @@ static bool otaBatteryOk() {
     for (int i = 0; i < 16; i++) mv += analogReadMilliVolts(batterySensePin);
     volts = mv / 16.0 / 1000.0 * g_boardConfig.battery_ratio;
   }
-  return volts >= OTA_MIN_BATTERY_V;
+  return batteryAllowsUpdate(volts);
 }
 
 // The new image is written and will boot next: remember enough to judge it.
@@ -215,7 +214,7 @@ static void otaCheck(bool asked) {
     if (asked) otaSay("INFO", String("Not installing: ") + reason);
     return;
   }
-  if (!otaBatteryOk()) return otaSay("ERROR", "Not installing: battery too low or unreadable");
+  if (!otaBatteryOk()) return otaSay("ERROR", "Not installing: battery too low");
 
   prefs.begin("ota", false);
   prefs.putUInt("tried", m.build);
