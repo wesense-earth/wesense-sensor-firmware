@@ -282,6 +282,7 @@ void enterDeepSleep(unsigned long sleepDurationMs);
 String getSanitizedHostname();
 void otaRequest(const String& payload);
 void handleSystemStatus(const String& payload);
+void handleSystemPower(const String& payload);
 void handleFactoryReset(const String& payload);
 void handleTestingMode(bool enable, const String& payload);
 void handleSyslogEnable(bool enable);
@@ -4950,6 +4951,8 @@ void processSystemCommand(const String& commandPath, const String& payload) {
     handleSystemRestart(payload);
   } else if (commandPath == "status") {
     handleSystemStatus(payload);
+  } else if (commandPath == "power") {
+    handleSystemPower(payload);
   } else if (commandPath == "update") {
     otaRequest(payload);
   } else if (commandPath == "factory_reset") {
@@ -5559,9 +5562,27 @@ void handleSystemRestart(const String& payload) {
   ESP.restart();
 }
 
+// Whether the node runs from a battery. Saved, then applied by restarting. Asking for what is
+// already set does nothing, so a retained command cannot restart the node for ever.
+void handleSystemPower(const String& payload) {
+  const char* value = powerSetting(payload.c_str());
+  if (!value) {
+    publishCommandResult("ERROR", "Send battery or mains", "system/power");
+  } else if (BATTERY_MONITORING == (value[0] == '1')) {
+    publishCommandResult("SUCCESS", "Already on " + payload + " power", "system/power");
+  } else if (!settingsSave("battery", value)) {
+    publishCommandResult("ERROR", "Could not write to flash", "system/power");
+  } else {
+    publishCommandResult("SUCCESS", "Set to " + payload + " power. Restarting.", "system/power");
+    delay(3000);
+    ESP.restart();
+  }
+}
+
 void handleSystemStatus(const String& payload) {
   String status = "Device: " + String(deviceID) + ", ";
   status += "Version: " FW_VERSION ", ";
+  status += BATTERY_MONITORING ? "Power: battery, " : "Power: mains, ";
   if (HAS_LORA() && !DISABLE_LORAWAN && lora_sf_now) status += "LoRaWAN: SF" + String(lora_sf_now) + ", ";
   status += "WiFi: " + String(wifiConnected ? "Connected" : "Disconnected") + ", ";
   status += "MQTT: " + String(client.connected() ? "Connected" : "Disconnected") + ", ";
@@ -9356,7 +9377,7 @@ void updateDisplay() {
         display->print(lorawan_tx_success);
         display->print("/");
         display->print(lorawan_tx_count);
-        if (lorawan_last_error != 0 && lorawan_last_error != RADIOLIB_ERR_NONE) {
+        if (loraIsError(lorawan_last_error)) {
           display->print(" E:");
           display->println(lorawan_last_error);
         } else {
@@ -9406,7 +9427,7 @@ void updateDisplay() {
       }
 
       case 5: { // System status
-        display->println("FW " FW_VERSION);   // in place of a title: the screen has no spare line
+        display->println("[System]");
 
         // Show current time
         struct tm timeinfo;
@@ -9430,10 +9451,7 @@ void updateDisplay() {
           display->println();
         }
 
-        // IP address (if connected)
-        if (wifiConnected) {
-          display->println(WiFi.localIP());
-        }
+        display->println("FW " FW_VERSION);
 
         // Uptime
         display->print("Up: ");
@@ -9568,7 +9586,7 @@ void updateDisplay() {
         }
 
         // Last error (if any)
-        if (lorawan_last_error != 0 && lorawan_last_error != RADIOLIB_ERR_NONE) {
+        if (loraIsError(lorawan_last_error)) {
           display->print("Err: ");
           display->println(lorawan_last_error);
         }
