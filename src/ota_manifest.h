@@ -3,6 +3,7 @@
 // Plain C++ so tests/ota.sh can run it on a computer.
 #pragma once
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -70,4 +71,14 @@ inline const char* otaRejectReason(const OtaManifest& m, const char* myBoard, ui
   if (m.build == failedBuild) return "that release already failed its trial on this board";
   if (m.size == 0 || m.size > slotSize) return "it does not fit the update slot";
   return NULL;
+}
+
+// What is known about a trial that did not pass. ending: why the board last restarted, "" if unknown.
+inline void otaTrialStory(char* out, size_t size, uint32_t ranSeconds, bool mqttSeen,
+                          const char* missing, const char* ending) {
+  int n = ranSeconds ? snprintf(out, size, "it ran %lu s, %sconnected to MQTT", (unsigned long)ranSeconds,
+                                mqttSeen ? "" : "never ")
+                     : snprintf(out, size, "it stopped during start-up");
+  if (n > 0 && (size_t)n < size && missing[0]) n += snprintf(out + n, size - n, ", sensors not found: %s", missing);
+  if (n > 0 && (size_t)n < size && ending[0]) snprintf(out + n, size - n, ", ended by: %s", ending);
 }

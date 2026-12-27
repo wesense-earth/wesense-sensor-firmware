@@ -41,6 +41,11 @@ static bool otaPossible() {
   return ENABLE_WIFI && ENABLE_MQTT && !WIFI_STOP_AFTER_TIME_SYNC && !ENABLE_DEEP_SLEEP;
 }
 
+// In the order of otaSensorMask's bits.
+static const char* const OTA_SENSOR_NAMES[] = {"aht20", "scd4x", "scd30", "cm1106", "sgp41", "bmp280", "bmp390",
+                                               "ms5611", "bme680", "sht4x", "tmp117", "pms5003", "c8co2",
+                                               "ina219", "pmu"};
+
 static uint32_t otaSensorMask() {
   const bool present[] = {aht20Available, scd4xAvailable, scd30Available, cm1106cAvailable, sgp41Available,
                           bmp280Available, bmp390Available, ms5611Available, bme680Available, sht4xAvailable,
@@ -61,6 +66,37 @@ static bool otaBatteryOk() {
     volts = mv / 16.0 / 1000.0 * g_boardConfig.battery_ratio;
   }
   return batteryAllowsUpdate(volts);
+}
+
+static const char* otaResetName(int reason) {
+  switch (reason) {
+    case ESP_RST_POWERON: return "power cycle";
+    case ESP_RST_SW: return "restart by the firmware";
+    case ESP_RST_PANIC: return "crash";
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return "watchdog";
+    case ESP_RST_BROWNOUT: return "brownout (power dipped)";
+    default: return "";
+  }
+}
+
+// The last trial that did not pass, or "" if none. The trial image keeps the record as it goes, so
+// it survives whatever stops it.
+static String otaLastFailure() {
+  Preferences prefs;
+  prefs.begin("ota", true);
+  String story;
+  if (prefs.isKey("t_up")) {
+    String missing;
+    uint32_t mask = prefs.getUInt("t_miss", 0);
+    for (size_t i = 0; i < sizeof(OTA_SENSOR_NAMES) / sizeof(OTA_SENSOR_NAMES[0]); i++)
+      if (mask & (1u << i)) missing += String(missing.length() ? " " : "") + OTA_SENSOR_NAMES[i];
+    char text[200];
+    otaTrialStory(text, sizeof(text), prefs.getUInt("t_up", 0), prefs.getBool("t_mqtt", false),
+                  missing.c_str(), otaResetName(prefs.getInt("t_end", 0)));
+    story = "build " + String(prefs.getUInt("build", 0)) + ": " + text;
+  }
+  prefs.end();
+  return story;
 }
 
 // The new image is written and will boot next: remember enough to judge it.
@@ -84,14 +120,26 @@ void otaBegin() {
     Preferences prefs;
     prefs.begin("ota", false);
     if (prefs.getBool("trial", false) && prefs.getUInt("old", 0) == esp_ota_get_running_partition()->address) {
-      otaSay("ERROR", "New firmware failed its trial: rolled back to the previous version");
       prefs.putUInt("failed", prefs.getUInt("build", 0));
       prefs.putBool("trial", false);
+      prefs.putInt("t_end", esp_reset_reason());   // this boot is the one that ended the trial
+      prefs.end();
+      String why = otaLastFailure();
+      otaSay("ERROR", "New firmware failed its trial: rolled back to the previous version" +
+                      (why.length() ? " (" + why + ")" : String()));
+      return;
     }
     prefs.end();
     return;
   }
   Serial.println("Update: new firmware on trial");
+  Preferences prefs;
+  prefs.begin("ota", false);
+  prefs.putUInt("t_up", 0);
+  prefs.putBool("t_mqtt", false);
+  prefs.putUInt("t_miss", 0);
+  prefs.remove("t_end");
+  prefs.end();
   esp_timer_create_args_t args = {};
   args.callback = [](void*) { esp_restart(); };
   args.name = "ota_trial";
@@ -111,6 +159,15 @@ static void otaCheckTrial() {
     prefs.end();
     loaded = true;
   }
+  static uint32_t noted = 0;
+  if (millis() - noted >= 5000) {   // only changed values are written to flash
+    noted = millis();
+    prefs.begin("ota", false);
+    prefs.putUInt("t_up", millis() / 1000);
+    if (client.connected()) prefs.putBool("t_mqtt", true);
+    prefs.putUInt("t_miss", before & ~otaSensorMask());
+    prefs.end();
+  }
   if (!client.connected() || (otaSensorMask() & before) != before) {
     healthySince = 0;
     return;
@@ -122,6 +179,7 @@ static void otaCheckTrial() {
   esp_timer_stop(otaTimer);
   prefs.begin("ota", false);
   prefs.putBool("trial", false);
+  prefs.remove("t_up");   // no failure to remember
   prefs.end();
   otaSay("SUCCESS", "New firmware " FW_VERSION " passed its trial and is now permanent");
 }

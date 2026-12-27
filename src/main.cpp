@@ -275,6 +275,7 @@ void handleSystemRestart(const String& payload);
 bool isWakeFromDeepSleep();
 bool restoreLoRaWANSession();
 static void restoreLoRaBuffers();
+static String otaLastFailure();   // ota_update.h
 uint32_t readAllSensors();
 bool isDeepSleepValid();
 unsigned long calculateSleepDuration(unsigned long awakeTimeMs);
@@ -5654,6 +5655,8 @@ void handleSystemPower(const String& payload) {
 void handleSystemStatus(const String& payload) {
   String status = "Device: " + String(deviceID) + ", ";
   status += "Version: " FW_VERSION ", ";
+  String failure = otaLastFailure();
+  if (failure.length()) status += "Last failed update: " + failure + ", ";
   status += BATTERY_MONITORING ? "Power: battery, " : "Power: mains, ";
   if (HAS_LORA() && !DISABLE_LORAWAN && lora_sf_now) status += "LoRaWAN: SF" + String(lora_sf_now) + ", ";
   status += "WiFi: " + String(wifiConnected ? "Connected" : "Disconnected") + ", ";
