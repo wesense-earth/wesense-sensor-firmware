@@ -1,0 +1,101 @@
+#!/bin/bash
+# Host test for src/lora_split.h. Needs gcc and g++; no Arduino or board.
+set -eu
+cd "$(dirname "$0")/.."
+CC=${CC:-gcc}
+CXX=${CXX:-g++}
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cat > "$dir/t.cpp" <<'CPP'
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <pb_decode.h>
+#include "lora_split.h"
+
+typedef wesense_homebrew_v2_SensorReadingV2 Reading;
+typedef wesense_homebrew_v2_DeviceMetadataV2 Details;
+
+static Reading reading(int n) {
+  Reading r = wesense_homebrew_v2_SensorReadingV2_init_zero;
+  r.device_id = 0xfce8c0741230ULL; r.timestamp = 1798325000u; r.measurements_count = n;
+  for (int i = 0; i < n; i++) {
+    r.measurements[i].reading_type = (wesense_homebrew_v2_ReadingType)(i + 1);
+    r.measurements[i].value = 100.5f + i;
+    r.measurements[i].sensor_model = (wesense_homebrew_v2_SensorModel)_wesense_homebrew_v2_SensorModel_MAX;
+  }
+  return r;
+}
+
+static void splits(int n, size_t max) {
+  Reading full = reading(n);
+  size_t next = 0, len; uint8_t buf[255]; int seen = 0;
+  while ((len = loraReadingPacket(full, &next, buf, max)) > 0) {
+    assert(len <= max);
+    Reading got = wesense_homebrew_v2_SensorReadingV2_init_zero;
+    pb_istream_t in = pb_istream_from_buffer(buf, len);
+    assert(pb_decode(&in, wesense_homebrew_v2_SensorReadingV2_fields, &got));
+    assert(got.device_id == full.device_id && got.timestamp == full.timestamp);
+    for (int i = 0; i < got.measurements_count; i++, seen++)
+      assert(got.measurements[i].reading_type == full.measurements[seen].reading_type &&
+             got.measurements[i].value == full.measurements[seen].value);
+  }
+  assert(seen == n && next == (size_t)n);
+}
+
+static Details details() {
+  Details d = wesense_homebrew_v2_DeviceMetadataV2_init_zero;
+  d.device_id = 0xfce8c0741230ULL; d.timestamp = 1798325000u;
+  d.latitude_e5 = -3685687; d.longitude_e5 = 17475770; d.altitude_cm = 6700;
+  d.board_type = (wesense_homebrew_v2_BoardType)1; d.deployment_type = (wesense_homebrew_v2_DeploymentType)1;
+  memset(d.node_name, 'n', 24);
+  strcpy(d.firmware_version, "v1.0.0-alpha.7");
+  memset(d.node_info, 'i', 64);
+  memset(d.node_info_url, 'u', 96);
+  return d;
+}
+
+struct Got { int packets, located, name, version, info, url; };
+static Got collect(size_t max) {
+  Details full = details();
+  uint8_t pending = LORA_DETAILS_ALL, buf[255]; size_t len; Got g = {0, 0, 0, 0, 0, 0};
+  while ((len = loraDetailsPacket(full, &pending, buf, max)) > 0) {
+    assert(len <= max && ++g.packets < 10);
+    Details d = wesense_homebrew_v2_DeviceMetadataV2_init_zero;
+    pb_istream_t in = pb_istream_from_buffer(buf, len);
+    assert(pb_decode(&in, wesense_homebrew_v2_DeviceMetadataV2_fields, &d));
+    assert(d.device_id == full.device_id && d.timestamp == full.timestamp);
+    if (d.latitude_e5) { assert(d.latitude_e5 == full.latitude_e5 && d.deployment_type == full.deployment_type); g.located++; }
+    g.name += !!d.node_name[0]; g.version += !!d.firmware_version[0];
+    g.info += !!d.node_info[0]; g.url += !!d.node_info_url[0];
+  }
+  assert(pending == 0);
+  return g;
+}
+
+int main() {
+  for (size_t max = LORA_MIN_PAYLOAD; max <= 222; max++) { splits(14, max); splits(1, max); }
+
+  uint8_t buf[255]; size_t next = 0;
+  Reading full = reading(14);
+  assert(loraReadingPacket(full, &next, buf, 20) == 0 && next == 0);
+  Reading none = reading(0);
+  assert(loraReadingPacket(none, &next, buf, 222) == 0);
+
+  Got slow = collect(53);
+  assert(slow.located >= 1 && slow.name == 1 && slow.version == 1 && slow.info == 0 && slow.url == 0);
+  Got fast = collect(222);
+  assert(fast.packets == 2 && fast.located == 2 && fast.name == 1 && fast.info == 1 && fast.url == 1);
+  uint8_t pending = LORA_DETAILS_ALL;
+  assert(loraDetailsPacket(details(), &pending, buf, 20) == 0 && pending == LORA_DETAILS_ALL);
+
+  assert(!loraSfAllowed("US915", 10) && !loraSfAllowed("AU915", 6) && !loraSfAllowed("AU915", 13));
+  assert(loraSfAllowed("US915", 0) && loraSfAllowed("US915", 9) && loraSfAllowed("AU915", 12));
+  assert(loraDrForSf("AU915", 9) == 3 && loraDrForSf("US915", 7) == 3 && loraDrForSf("EU868", 12) == 0);
+  assert(loraSfForDr("US915", 3) == 7 && loraSfForDr("AU915", 5) == 7);
+  puts("PASS  LoRaWAN splitting and speeds");
+}
+CPP
+for f in pb_common pb_encode pb_decode wesense_homebrew_v2.pb; do $CC -Isrc -c "src/$f.c" -o "$dir/$f.o"; done
+$CXX -std=gnu++11 -Wall -Werror -Isrc "$dir/t.cpp" "$dir"/*.o -o "$dir/t"
+"$dir/t"
