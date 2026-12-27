@@ -283,6 +283,7 @@ String getSanitizedHostname();
 void otaRequest(const String& payload);
 void handleSystemStatus(const String& payload);
 void handleSystemPower(const String& payload);
+void batteryMonitoringBegin();
 void handleFactoryReset(const String& payload);
 void handleTestingMode(bool enable, const String& payload);
 void handleSyslogEnable(bool enable);
@@ -1910,7 +1911,7 @@ bool tmp117Available = false;
 
 XPowersAXP2101 PMU;
 bool pmuAvailable = false;
-int batterySensePin = -1;  // Chosen once in setup(); -1 = not reading a pin
+int batterySensePin = -1;  // Chosen by batteryMonitoringBegin(); -1 = not reading a pin
 
 TinyGPSPlus gps;
 bool gpsAvailable = false;
@@ -5562,8 +5563,7 @@ void handleSystemRestart(const String& payload) {
   ESP.restart();
 }
 
-// Whether the node runs from a battery. Saved, then applied by restarting. Asking for what is
-// already set does nothing, so a retained command cannot restart the node for ever.
+// Whether the node runs from a battery. Saved and applied at once.
 void handleSystemPower(const String& payload) {
   const char* value = powerSetting(payload.c_str());
   if (!value) {
@@ -5573,9 +5573,9 @@ void handleSystemPower(const String& payload) {
   } else if (!settingsSave("battery", value)) {
     publishCommandResult("ERROR", "Could not write to flash", "system/power");
   } else {
-    publishCommandResult("SUCCESS", "Set to " + payload + " power. Restarting.", "system/power");
-    delay(3000);
-    ESP.restart();
+    BATTERY_MONITORING = value[0] == '1';
+    batteryMonitoringBegin();
+    publishCommandResult("SUCCESS", "Set to " + payload + " power", "system/power");
   }
 }
 
@@ -7735,6 +7735,25 @@ void waitIfBatteryFlat() {
   if (waited) esp_restart();   // USB does not come back cleanly from light sleep
 }
 
+// Chooses how the battery is read. Run at startup, and again when system/power changes it.
+void batteryMonitoringBegin() {
+  batterySensePin = -1;
+  currentBestReadings.battery.valid = false;
+  if (!BATTERY_MONITORING) {
+    Serial.println("Battery monitoring: off (set battery=1 for a node with a battery)");
+  } else if (!DISABLE_PMU && HAS_PMU()) {
+    Serial.println(pmuAvailable ? "Battery monitoring: PMU"
+                                : "Battery monitoring: none - this board's PMU failed to initialise");
+  } else {
+    batterySensePin = BATTERY_ADC_PIN >= 0 ? BATTERY_ADC_PIN : g_boardConfig.battery_pin;
+    if (batterySensePin >= 0) {
+      Serial.printf("Battery monitoring: GPIO%d, divider %.1f:1\n", batterySensePin, g_boardConfig.battery_ratio);
+    } else {
+      Serial.println("Battery monitoring: none - no sense pin known for this board");
+    }
+  }
+}
+
 void setup() {
   // Initialize Serial with timeout to prevent hanging on standalone power
   Serial.begin(115200);
@@ -8022,20 +8041,7 @@ void setup() {
     Serial.println("  PMU disabled by configuration");
   }
 
-  // Battery monitoring method, chosen once
-  if (!BATTERY_MONITORING) {
-    Serial.println("Battery monitoring: off (set battery=1 for a node with a battery)");
-  } else if (!DISABLE_PMU && HAS_PMU()) {
-    Serial.println(pmuAvailable ? "Battery monitoring: PMU"
-                                : "Battery monitoring: none - this board's PMU failed to initialise");
-  } else {
-    batterySensePin = BATTERY_ADC_PIN >= 0 ? BATTERY_ADC_PIN : g_boardConfig.battery_pin;
-    if (batterySensePin >= 0) {
-      Serial.printf("Battery monitoring: GPIO%d, divider %.1f:1\n", batterySensePin, g_boardConfig.battery_ratio);
-    } else {
-      Serial.println("Battery monitoring: none - no sense pin known for this board");
-    }
-  }
+  batteryMonitoringBegin();
 
   // Initialize display early so boot status shows from the start
   initDisplayEarly();
