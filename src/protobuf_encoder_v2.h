@@ -50,7 +50,7 @@ wesense_homebrew_v2_BoardType mapBoardTypeV2(BoardType type) {
         case BOARD_TBEAM_V11:
             return wesense_homebrew_v2_BoardType_LILYGO_T_BEAM;
         case BOARD_TBEAM_T3_S3_V12:
-            return wesense_homebrew_v2_BoardType_LILYGO_T_BEAM_S3;
+            return wesense_homebrew_v2_BoardType_LILYGO_T3_S3;
         case BOARD_ESP32_GENERIC:
             return wesense_homebrew_v2_BoardType_ESP32_DEVKIT;
         case BOARD_ESP32_S3_GENERIC:
