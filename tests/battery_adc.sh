@@ -7,6 +7,7 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cat > "$dir/t.cpp" <<'CPP'
 #include <assert.h>
+#include <initializer_list>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,14 +20,18 @@ int main() {
     assert(!strcmp(powerSetting("battery"), "1") && !strcmp(powerSetting("mains"), "0"));
     assert(!powerSetting("") && !powerSetting("1") && !powerSetting("Battery "));
 
-    assert(batteryPercentFromVolts(2.5f) == 0);
-    assert(batteryPercentFromVolts(3.30f) == 0);
-    assert(batteryPercentFromVolts(3.82f) == 50);
-    assert(fabsf(batteryPercentFromVolts(4.13f) - 95) < 0.1f);
-    assert(batteryPercentFromVolts(4.20f) == 100);
-    assert(batteryPercentFromVolts(4.35f) == 100);
-    for (int mv = 3000; mv < 4300; mv++)
-        assert(batteryPercentFromVolts((mv + 1) / 1000.0f) >= batteryPercentFromVolts(mv / 1000.0f));
+    assert(batteryPercentFromVolts(3.82f, false) == 50);
+    assert(fabsf(batteryPercentFromVolts(4.13f, false) - 95) < 0.1f);
+    assert(batteryPercentFromVolts(3.40f, true) == 0);
+    assert(batteryPercentFromVolts(3.89f, true) == 50);
+    assert(fabsf(batteryPercentFromVolts(4.09f, true) - 90) < 0.1f);
+    assert(batteryPercentFromVolts(4.15f, true) == 100);
+    for (bool solar : {false, true}) {
+        assert(batteryPercentFromVolts(2.5f, solar) == 0);
+        assert(batteryPercentFromVolts(4.35f, solar) == 100);
+        for (int mv = 3000; mv < 4300; mv++)
+            assert(batteryPercentFromVolts((mv + 1) / 1000.0f, solar) >= batteryPercentFromVolts(mv / 1000.0f, solar));
+    }
     assert(!batteryMustWait(0.3f, false));   // no cell on the pin
     assert(batteryMustWait(2.8f, false));
     assert(batteryMustWait(3.39f, false));
