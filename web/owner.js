@@ -34,3 +34,10 @@ export async function boardLogin(typed, id) {
     mqtt_password: await hmacHex(key, `board:${mac}`),
   };
 }
+
+// A board's own login works for that board only, so it is left out of what is kept for other boards.
+export function portable(values) {
+  if (!values.mqtt_user?.startsWith('own-')) return values;
+  const { mqtt_user, mqtt_password, ...rest } = values;
+  return rest;
+}

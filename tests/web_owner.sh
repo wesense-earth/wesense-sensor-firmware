@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 grep -q 'cfg info board=%s version=%s id=%012llx' src/config.h || { echo "FAIL  the board does not report its ID"; exit 1; }
 node --input-type=module <<'JS'
-import { newOwnerKey, tidyKey, topicMac, boardLogin } from './web/owner.js';
+import { newOwnerKey, tidyKey, topicMac, boardLogin, portable } from './web/owner.js';
 const fail = (m) => { console.error('FAIL ', m); process.exit(1); };
 const key = '0123456789abcdefghjkmnpqrstvwxyz';
 // Values from the server's claims service for this key and board.
@@ -18,5 +18,9 @@ if (!/^([0-9a-z]{4}-){7}[0-9a-z]{4}$/.test(made) || made === newOwnerKey()) fail
 if (tidyKey(made).length !== 32) fail('a new key is long enough for the server');
 if (tidyKey(' 0123-4567 89AB-cdef-ghjk-mnpq-rstv-wxyz\n') !== key) fail('a typed key is read however it was typed');
 for (const bad of ['', 'short', `${key}!`]) if (await boardLogin(bad, '1c20d962f8b8').then(() => true, () => false)) fail(`accepted key "${bad}"`);
+const kept = portable({ wifi_ssid: 'x', ...login });
+if (JSON.stringify(kept) !== '{"wifi_ssid":"x"}') fail(`a board's own login is carried to other boards: ${Object.keys(kept)}`);
+const shared = { mqtt_user: 'me', mqtt_password: 'p' };
+if (JSON.stringify(portable(shared)) !== JSON.stringify(shared)) fail('a login any board can use is kept');
 console.log('PASS  owner keys give the logins the server expects');
 JS

@@ -1,6 +1,6 @@
 // The settings page: reads and writes a board's settings over USB serial (protocol: src/settings.h).
 import { PUBLIC_LOGIN, wantsPublicLogin, BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, harmless, loraSfProblem, GROUPS } from './fields.js';
-import { newOwnerKey, boardLogin, topicMac } from './owner.js';
+import { newOwnerKey, boardLogin, topicMac, portable } from './owner.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -90,7 +90,7 @@ function collect() {
   for (const input of $('fields').querySelectorAll('input, select')) {
     if (input.value !== '' && (passwords || !SECRETS.includes(input.name))) values[input.name] = input.value;
   }
-  return { board: boardId, passwords, values };
+  return { board: boardId, passwords, values: portable(values) };
 }
 
 // Added to what is already remembered: a board never tells us its passwords, so empty fields must not wipe them.
