@@ -33,11 +33,19 @@ inline uint32_t loraWaitLeft(uint32_t now, uint32_t since, uint32_t wait) {
   return elapsed >= wait ? 0 : wait - elapsed;
 }
 
-// The speed for an automatic join: SF9, one step slower after each failure as far as a join
-// request fits the region's rules, then SF9 again so an outage does not leave the node slow.
+// The slowest speed a join request may be sent at: longer ones exceed the airtime limit.
+inline int loraSlowestJoinSf(const char* region) {
+  return !strcmp(region, "US915") || !strcmp(region, "AU915") || !strcmp(region, "AS923") ? 10 : 12;
+}
+
+inline int loraJoinSfFixed(const char* region, int sf) {
+  return sf < loraSlowestJoinSf(region) ? sf : loraSlowestJoinSf(region);
+}
+
+// The speed for an automatic join: SF9, one step slower after each failure, then SF9 again so
+// an outage does not leave the node slow.
 inline int loraJoinSf(const char* region, int failures) {
-  bool shortAirtime = !strcmp(region, "US915") || !strcmp(region, "AU915") || !strcmp(region, "AS923");
-  return 9 + failures % ((shortAirtime ? 10 : 12) - 9 + 1);
+  return 9 + failures % (loraSlowestJoinSf(region) - 9 + 1);
 }
 
 inline size_t loraEncode(const pb_msgdesc_t* fields, const void* msg, uint8_t* buf, size_t max) {

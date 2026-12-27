@@ -110,6 +110,9 @@ int main() {
   assert(loraWaitLeft(1000, 400, 5000) == 4400 && loraWaitLeft(9000, 400, 5000) == 0);
   assert(loraWaitLeft(100, 0xFFFFFF00u, 5000) == 5000 - 356);
   assert(loraWaitLeft(10000, 0xFFFFFF00u, 5000) == 0);
+  // A fixed speed is used to join too, but no join request may be longer than the region allows.
+  assert(loraJoinSfFixed("AU915", 12) == 10 && loraJoinSfFixed("AS923", 11) == 10 && loraJoinSfFixed("AU915", 7) == 7);
+  assert(loraJoinSfFixed("EU868", 12) == 12 && loraJoinSfFixed("US915", 9) == 9);
   puts("PASS  LoRaWAN splitting and speeds");
 }
 CPP
