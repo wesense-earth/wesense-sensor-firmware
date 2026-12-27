@@ -27,9 +27,11 @@ inline int loraSfForDr(const char* region, int dr) {
 // anything over what the speed can carry at all means no room.
 inline size_t loraRoomFor(size_t reported, size_t most) { return reported > most ? 0 : reported; }
 
-// RadioLib compares clock readings directly, which fails for weeks once millis() wraps at
-// 49.7 days. A node that stays awake restarts before then.
-inline bool loraMustRestart(unsigned long upMs) { return upMs > 45UL * 86400000UL; }
+// Milliseconds still to wait, for a clock that wraps at 49.7 days.
+inline uint32_t loraWaitLeft(uint32_t now, uint32_t since, uint32_t wait) {
+  uint32_t elapsed = now - since;
+  return elapsed >= wait ? 0 : wait - elapsed;
+}
 
 // The speed for an automatic join: SF9, one step slower after each failure as far as a join
 // request fits the region's rules, then SF9 again so an outage does not leave the node slow.

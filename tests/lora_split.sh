@@ -106,8 +106,10 @@ int main() {
   // RadioLib's figure wraps round when nothing fits (SF11 on AU915 with the 0.4 s limit: 243 of 51).
   assert(loraRoomFor(243, 51) == 0 && loraRoomFor(252, 51) == 0 && loraRoomFor(51, 51) == 51 && loraRoomFor(11, 51) == 11);
 
-  // RadioLib's timers break when millis() wraps at 49.7 days; restart well before.
-  assert(!loraMustRestart(0) && !loraMustRestart(44UL * 86400000UL) && loraMustRestart(46UL * 86400000UL));
+  // The wait left is right even when the clock wraps (49.7 days) between sending and asking.
+  assert(loraWaitLeft(1000, 400, 5000) == 4400 && loraWaitLeft(9000, 400, 5000) == 0);
+  assert(loraWaitLeft(100, 0xFFFFFF00u, 5000) == 5000 - 356);
+  assert(loraWaitLeft(10000, 0xFFFFFF00u, 5000) == 0);
   puts("PASS  LoRaWAN splitting and speeds");
 }
 CPP

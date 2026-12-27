@@ -990,7 +990,20 @@ static const LoRaWANBand_t* loraBand(uint8_t& subBand) {
 // RadioLib radio object pointers (will be initialized based on board type)
 SX1262* radio_sx1262 = nullptr;
 SX1276* radio_sx1276 = nullptr;
-LoRaWANNode* node = nullptr;
+// RadioLib 7.x compares clock readings directly, which stops it sending for weeks once millis()
+// wraps at 49.7 days (8.0 subtracts instead). Times whose wait has passed are forgotten here, so
+// it only ever compares recent ones.
+class WrapSafeNode : public LoRaWANNode {
+ public:
+  using LoRaWANNode::LoRaWANNode;
+  // Milliseconds until the duty cycle allows the next transmission; 0 when it may go.
+  uint32_t waitMs() {
+    uint32_t left = loraWaitLeft(millis(), tUplinkEnd, dutyCycleInterval(dutyCycle, lastToA));
+    if (!left) tUplink = tUplinkEnd = lastToA = 0;
+    return left;
+  }
+};
+WrapSafeNode* node = nullptr;
 
 // LoRaWAN transmission timing
 const unsigned long TX_INTERVAL_MS = LORAWAN_TX_INTERVAL_MS; // User-configurable transmission interval
@@ -1161,7 +1174,7 @@ void initializeLoRaWAN() {
       Serial.println(F("LoRaWAN: set lora_region to AU915, US915, EU868, AS923, IN865, KR920 or CN470"));
       return;
     }
-    node = new LoRaWANNode(radio_sx1262, band, subBand);
+    node = new WrapSafeNode(radio_sx1262, band, subBand);
   #else
     // Other ESP32 boards use SX1276
     Serial.println(F("LoRaWAN: Initialising SX1276 radio..."));
@@ -1181,7 +1194,7 @@ void initializeLoRaWAN() {
       Serial.println(F("LoRaWAN: set lora_region to AU915, US915, EU868, AS923, IN865, KR920 or CN470"));
       return;
     }
-    node = new LoRaWANNode(radio_sx1276, band, subBand);
+    node = new WrapSafeNode(radio_sx1276, band, subBand);
   #endif
 
   Serial.println(F("LoRaWAN: Starting OTAA join..."));
@@ -1278,11 +1291,7 @@ void sendLoRaWANData() {
   if (node == nullptr) {
     return;
   }
-  if (!loraSetPending() && loraMustRestart(millis())) {
-    Serial.println(F("LoRaWAN: restarting before the radio library's clock wraps"));
-    Serial.flush();
-    ESP.restart();
-  }
+  node->waitMs();   // every pass, so that no time it holds grows old
 
   // If we haven't joined yet, attempt to join
   if (!lorawanJoined) {
@@ -1558,7 +1567,7 @@ static void loraSleepIfSetDone() {
   unsigned long awakeTimeMs = millis();  // Time since boot/wake
   // The wait the law requires is not kept across sleep, so sleep at least that long.
   unsigned long sleepDurationMs = max(calculateSleepDuration(awakeTimeMs),
-                                      min((unsigned long)node->timeUntilUplink(), 600000UL));
+                                      min((unsigned long)node->waitMs(), 600000UL));
 
   Serial.println(F("----------------------------------"));
   Serial.print(F("[DeepSleep] Awake time: "));
@@ -1575,7 +1584,7 @@ static void loraSleepIfSetDone() {
 
 // Sends the next packet of the set, when the law allows one.
 void sendNextLoRaPacket() {
-  if (node->timeUntilUplink() > 0) return;
+  if (node->waitMs() > 0) return;
 
   uint8_t packet[222];
   size_t room = loraRoom();
