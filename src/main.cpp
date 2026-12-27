@@ -274,8 +274,7 @@ void handleDisplayCommand(const String& action, const String& payload);
 void handleSystemRestart(const String& payload);
 bool isWakeFromDeepSleep();
 bool restoreLoRaWANSession();
-static void saveLoRaNonces();
-static void restoreLoRaNonces();
+static void restoreLoRaBuffers();
 uint32_t readAllSensors();
 bool isDeepSleepValid();
 unsigned long calculateSleepDuration(unsigned long awakeTimeMs);
@@ -996,20 +995,14 @@ static const LoRaWANBand_t* loraBand(uint8_t& subBand) {
 // RadioLib radio object pointers (will be initialized based on board type)
 SX1262* radio_sx1262 = nullptr;
 SX1276* radio_sx1276 = nullptr;
-// RadioLib 7.x compares clock readings directly, which stops it sending for weeks once millis()
-// wraps at 49.7 days (8.0 subtracts instead). Times whose wait has passed are forgotten here, so
-// it only ever compares recent ones.
-class WrapSafeNode : public LoRaWANNode {
+class Node : public LoRaWANNode {
  public:
   using LoRaWANNode::LoRaWANNode;
-  // Milliseconds until the duty cycle allows the next transmission; 0 when it may go.
-  uint32_t waitMs() {
-    uint32_t left = loraWaitLeft(millis(), tUplinkEnd, dutyCycleInterval(dutyCycle, lastToA));
-    if (!left) tUplink = tUplinkEnd = lastToA = 0;
-    return left;
-  }
+  // The network refuses a join number it has seen, so a board that joined with RadioLib 7
+  // carries its counters over instead of starting again.
+  void adoptJoinCounters(const uint8_t* saved) { loraOldJoinCounters(saved, &devNonce, &joinNonce); }
 };
-WrapSafeNode* node = nullptr;
+Node* node = nullptr;
 
 // LoRaWAN transmission timing
 const unsigned long TX_INTERVAL_MS = LORAWAN_TX_INTERVAL_MS; // User-configurable transmission interval
@@ -1158,9 +1151,12 @@ void initializeLoRaWAN() {
     Serial.println(F("LoRaWAN: Initialising SX1262 radio for ESP32-S3..."));
     radio_sx1262 = new SX1262(new Module(g_boardConfig.lora_nss, g_boardConfig.lora_dio1, g_boardConfig.lora_rst, g_boardConfig.lora_busy));
     
-    // CRITICAL: T3 S3 V1.2 requires TCXO voltage in begin() for proper calibration
-    // Parameters: freq, bw, sf, cr, syncWord, power, preambleLength, tcxoVoltage
-    radioState = radio_sx1262->begin(915.0, 125.0, 9, 7, RADIOLIB_SX126X_SYNC_WORD_PRIVATE, 22, 8, 1.8);
+    // CRITICAL: T3 S3 V1.2 requires the TCXO voltage for proper calibration
+    radio_sx1262->tcxoVoltage = RadioLibTCXOVoltage_t::Voltage1V8;
+    ConfigLoRa_t config;
+    config.frequency = RADIOLIB_UNIT_MEGA(915);
+    config.power = 22;
+    radioState = radio_sx1262->begin(config);
     if (radioState == RADIOLIB_ERR_NONE) {
       Serial.println(F("LoRaWAN: SX1262 radio initialised successfully with TCXO!"));
       
@@ -1180,13 +1176,13 @@ void initializeLoRaWAN() {
       Serial.println(F("LoRaWAN: set lora_region to AU915, US915, EU868, AS923, IN865, KR920 or CN470"));
       return;
     }
-    node = new WrapSafeNode(radio_sx1262, band, subBand);
+    node = new Node(radio_sx1262, band, subBand);
   #else
     // Other ESP32 boards use SX1276
     Serial.println(F("LoRaWAN: Initialising SX1276 radio..."));
     radio_sx1276 = new SX1276(new Module(g_boardConfig.lora_nss, g_boardConfig.lora_dio0, g_boardConfig.lora_rst, g_boardConfig.lora_dio1));
     
-    radioState = radio_sx1276->begin();
+    radioState = radio_sx1276->begin(ConfigLoRa_t{});
     if (radioState == RADIOLIB_ERR_NONE) {
       Serial.println(F("LoRaWAN: SX1276 radio initialised successfully!"));
     } else {
@@ -1200,7 +1196,7 @@ void initializeLoRaWAN() {
       Serial.println(F("LoRaWAN: set lora_region to AU915, US915, EU868, AS923, IN865, KR920 or CN470"));
       return;
     }
-    node = new WrapSafeNode(radio_sx1276, band, subBand);
+    node = new Node(radio_sx1276, band, subBand);
   #endif
 
   Serial.println(F("LoRaWAN: Starting OTAA join..."));
@@ -1224,7 +1220,7 @@ void initializeLoRaWAN() {
   // Setup OTAA credentials (doesn't send join request yet)
   Serial.println(F("LoRaWAN: Configuring OTAA credentials..."));
   node->beginOTAA(joinEUI, devEUI, nwkKey, appKey);
-  restoreLoRaNonces();
+  restoreLoRaBuffers();
   Serial.println(F("LoRaWAN: Credentials configured"));
 
   // === DEEP SLEEP SESSION RESTORE ===
@@ -1297,7 +1293,6 @@ void sendLoRaWANData() {
   if (node == nullptr) {
     return;
   }
-  node->waitMs();   // every pass, so that no time it holds grows old
 
   // If we haven't joined yet, attempt to join
   if (!lorawanJoined) {
@@ -1323,7 +1318,6 @@ void sendLoRaWANData() {
     node->setDatarate(loraDrForSf(LORA_REGION, joinSf));
     Serial.printf("LoRaWAN: joining at SF%d\n", joinSf);
     int joinState = node->activateOTAA();
-    saveLoRaNonces();
     
     lorawan_transmitting = false;
     lorawan_receiving = true;  // Waiting for join accept
@@ -1574,7 +1568,7 @@ static void loraSleepIfSetDone() {
   unsigned long awakeTimeMs = millis();  // Time since boot/wake
   // The wait the law requires is not kept across sleep, so sleep at least that long.
   unsigned long sleepDurationMs = max(calculateSleepDuration(awakeTimeMs),
-                                      min((unsigned long)node->waitMs(), 600000UL));
+                                      min((unsigned long)node->timeUntilUplink(), 600000UL));
 
   Serial.println(F("----------------------------------"));
   Serial.print(F("[DeepSleep] Awake time: "));
@@ -1591,7 +1585,7 @@ static void loraSleepIfSetDone() {
 
 // Sends the next packet of the set, when the law allows one.
 void sendNextLoRaPacket() {
-  if (node->waitMs() > 0) return;
+  if (node->timeUntilUplink() > 0) return;
 
   uint8_t packet[222];
   size_t room = loraRoom();
@@ -4044,37 +4038,54 @@ void logDeepSleepSensorWarnings() {
 
 // --- LoRaWAN Session Persistence Functions ---
 
-// The network refuses a join number it has seen before, so it is kept in flash on every node,
-// through restarts, updates and power loss. RadioLib discards it if the keys change.
-static void saveLoRaNonces() {
+// RadioLib asks for these whenever its counters or session change. The join counters are kept in
+// flash on every node, through restarts, updates and power loss (RadioLib discards them if the
+// keys change); the session only in RTC memory, which lasts through deep sleep.
+static_assert(RADIOLIB_LORAWAN_SESSION_BUF_SIZE <= sizeof(rtc_lorawanSession), "session does not fit");
+
+static void storeLoRaPersistence(uint8_t* buffer, size_t length) {
   Preferences prefs;
   prefs.begin("lorawan_ds", false);
-  prefs.putBytes("nonces", node->getBufferNonces(), RADIOLIB_LORAWAN_NONCES_BUF_SIZE);
+  prefs.putBytes("persist", buffer, length);
   prefs.end();
 }
 
-static void restoreLoRaNonces() {
-  uint8_t nonces[RADIOLIB_LORAWAN_NONCES_BUF_SIZE];
+static void loadLoRaPersistence(uint8_t* buffer, size_t length) {
   Preferences prefs;
   prefs.begin("lorawan_ds", true);
-  bool found = prefs.getBytes("nonces", nonces, sizeof(nonces)) == sizeof(nonces);
+  if (prefs.getBytes("persist", buffer, length) != length) memset(buffer, 0, length);
   prefs.end();
-  if (found) node->setBufferNonces(nonces);
 }
 
-// Save LoRaWAN session to RTC memory and nonces to NVS flash
-void saveLoRaWANSession() {
-  if (!ENABLE_DEEP_SLEEP || node == nullptr) return;
+static void storeLoRaSession(uint8_t* buffer, size_t length) {
+  memcpy(rtc_lorawanSession, buffer, length);
+  rtc_lorawanSessionValid = true;
+}
 
-  // Get session buffer from RadioLib and save to RTC memory
-  uint8_t* sessionBuffer = node->getBufferSession();
-  if (sessionBuffer != nullptr) {
-    memcpy(rtc_lorawanSession, sessionBuffer, sizeof(rtc_lorawanSession));
-    rtc_lorawanSessionValid = true;
-    Serial.println(F("[DeepSleep] LoRaWAN session saved to RTC memory"));
+static void loadLoRaSession(uint8_t* buffer, size_t length) {
+  if (rtc_lorawanSessionValid) memcpy(buffer, rtc_lorawanSession, length);
+  else memset(buffer, 0, length);
+}
+
+static void restoreLoRaBuffers() {
+  node->setCallbackStorePersistence(storeLoRaPersistence);
+  node->setCallbackRestorePersistence(loadLoRaPersistence);
+  node->setCallbackStoreSession(storeLoRaSession);
+  node->setCallbackRestoreSession(loadLoRaSession);
+
+  Preferences prefs;
+  prefs.begin("lorawan_ds", true);
+  uint8_t old[14];
+  if (!prefs.isKey("persist") && prefs.getBytes("nonces", old, sizeof(old)) == sizeof(old)) {
+    node->adoptJoinCounters(old);
+    Serial.println(F("LoRaWAN: join counters carried over"));
+  } else if (prefs.isKey("persist")) {
+    // Having no saved session is normal; losing the counters is worth saying.
+    if (node->loadBuffers() == RADIOLIB_ERR_NONCES_DISCARDED) {
+      Serial.println(F("LoRaWAN: keys changed, join counters start again"));
+    }
   }
-
-  saveLoRaNonces();
+  prefs.end();
 }
 
 // Restore LoRaWAN session from RTC memory (the join numbers are already loaded)
@@ -4085,8 +4096,6 @@ bool restoreLoRaWANSession() {
     Serial.println(F("[DeepSleep] No valid LoRaWAN session in RTC memory"));
     return false;
   }
-
-  node->setBufferSession(rtc_lorawanSession);
 
   // Activate the restored session
   Serial.println(F("[DeepSleep] Attempting to activate restored LoRaWAN session..."));
@@ -4133,7 +4142,6 @@ void enterDeepSleep(unsigned long sleepDurationMs) {
   Serial.println(F(" seconds"));
 
   // Save LoRaWAN session before sleeping
-  saveLoRaWANSession();
 
   // Update RTC tracking variables
   rtc_wakeCount++;
