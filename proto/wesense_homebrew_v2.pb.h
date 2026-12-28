@@ -63,7 +63,8 @@ typedef enum _wesense_homebrew_v2_BoardType {
     wesense_homebrew_v2_BoardType_PRIVATE_HW = 84, /* Private/undisclosed hardware */
     /* === Pre-calibrated commercial (100+) === */
     wesense_homebrew_v2_BoardType_WESENSE_SENTINEL = 100,
-    wesense_homebrew_v2_BoardType_WESENSE_SCOUT = 101
+    wesense_homebrew_v2_BoardType_WESENSE_SCOUT = 101,
+    wesense_homebrew_v2_BoardType_WESENSE_SOLAR_NODE = 102 /* WeSense solar node (ESP32-C6) */
 } wesense_homebrew_v2_BoardType;
 
 /* CalibrationStatus - Current state of sensor calibration */
@@ -272,8 +273,8 @@ extern "C" {
 
 /* Helper constants for enums */
 #define _wesense_homebrew_v2_BoardType_MIN wesense_homebrew_v2_BoardType_BOARD_UNKNOWN
-#define _wesense_homebrew_v2_BoardType_MAX wesense_homebrew_v2_BoardType_WESENSE_SCOUT
-#define _wesense_homebrew_v2_BoardType_ARRAYSIZE ((wesense_homebrew_v2_BoardType)(wesense_homebrew_v2_BoardType_WESENSE_SCOUT+1))
+#define _wesense_homebrew_v2_BoardType_MAX wesense_homebrew_v2_BoardType_WESENSE_SOLAR_NODE
+#define _wesense_homebrew_v2_BoardType_ARRAYSIZE ((wesense_homebrew_v2_BoardType)(wesense_homebrew_v2_BoardType_WESENSE_SOLAR_NODE+1))
 
 #define _wesense_homebrew_v2_CalibrationStatus_MIN wesense_homebrew_v2_CalibrationStatus_CALIBRATION_UNKNOWN
 #define _wesense_homebrew_v2_CalibrationStatus_MAX wesense_homebrew_v2_CalibrationStatus_FIELD_CALIBRATED
