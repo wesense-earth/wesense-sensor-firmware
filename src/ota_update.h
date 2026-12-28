@@ -59,7 +59,7 @@ static bool otaBatteryOk() {
   if (!BATTERY_MONITORING) return true;
   float volts = 0;
   if (pmuAvailable) {
-    volts = PMU.getBattVoltage() / 1000.0;
+    volts = axp.getBattVoltage() / 1000.0;
   } else if (batterySensePin >= 0) {
     uint32_t mv = 0;
     for (int i = 0; i < 16; i++) mv += analogReadMilliVolts(batterySensePin);
