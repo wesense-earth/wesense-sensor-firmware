@@ -36,9 +36,10 @@ static void otaSay(const char* status, const String& message) {
   otaReport = message;
 }
 
-// Trials need the network to stay up, so sleeping and LoRaWAN-only boards do not update.
+// Trials need the network to stay up, so LoRaWAN-only boards do not update. A sleeping WiFi board
+// does so in the minutes it stays awake after a reset.
 static bool otaPossible() {
-  return ENABLE_WIFI && ENABLE_MQTT && !WIFI_STOP_AFTER_TIME_SYNC && !ENABLE_DEEP_SLEEP;
+  return ENABLE_WIFI && ENABLE_MQTT && !WIFI_STOP_AFTER_TIME_SYNC;
 }
 
 // In the order of otaSensorMask's bits.
@@ -334,7 +335,7 @@ static void otaCheck(bool asked) {
 // The owner's signed command system/update: "look for a new release now".
 void otaRequest(const String&) {
   if (update_mode == 0) return otaSay("ERROR", "Updates are off on this board (update_mode=0)");
-  if (!otaPossible()) return otaSay("ERROR", "Updates need WiFi and MQTT on, without deep sleep");
+  if (!otaPossible()) return otaSay("ERROR", "Updates need WiFi and MQTT on");
   otaCheckWanted = true;   // run from loop(), not from inside the MQTT callback
   otaSay("INFO", "Looking for a newer release. Ask for the status in a few minutes to see the version.");
 }
