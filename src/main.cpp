@@ -8892,7 +8892,10 @@ void setup() {
   Serial.println("Note: UART2 is shared - only one sensor type can be connected at a time");
   #endif
 
-  if (!DISABLE_PMS5003 || !DISABLE_C8_CO2) {
+  // A WiFi node only sleeps if neither was found, so after a sleep there is nothing to look for
+  if (wifiSleepConfigured() && isWakeFromDeepSleep()) {
+    Serial.println("No serial sensor at power-on: not looking again after sleep.");
+  } else if (!DISABLE_PMS5003 || !DISABLE_C8_CO2) {
     // Start the UART (shared between PMS5003 and CM1106-C CO₂)
     PMS5003Serial.begin(9600, SERIAL_8N1, g_boardConfig.pms5003_rx, g_boardConfig.pms5003_tx);
     #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
