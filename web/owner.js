@@ -15,6 +15,12 @@ export function topicMac(id) {
   return bytes.length === 6 ? bytes.join('') : null;
 }
 
+// How a board is listed: the type and the end of its MAC address tell apart two with the same name.
+export function boardLabel({ name, board, topic }) {
+  const mac = topicMac(topic.split('_').pop());
+  return [name, board, mac && `ID …${mac.slice(-4)}`].filter(Boolean).join(' · ');
+}
+
 const hex = (bytes) => [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 const text = (value) => new TextEncoder().encode(value);
 
