@@ -16,7 +16,7 @@ const button = (textContent, click, props = {}) => {
   return node;
 };
 
-// Keys in use. Remembered ones are also in IndexedDB, as CryptoKeys that cannot be exported.
+// Keys in use, each only with the station it was added for: a link can name any station. Remembered ones are also in IndexedDB, as CryptoKeys that cannot be exported.
 let keys = [];
 let boards = [];
 const ticked = new Set();    // board topics
@@ -39,6 +39,8 @@ async function stored(mode, use) {
   });
 }
 
+const station = () => new URL($('station').value).origin;
+
 async function post(path, body) {
   const response = await fetch(new URL(path, $('station').value), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -49,11 +51,12 @@ async function post(path, body) {
 }
 
 async function refresh() {
-  if (!keys.length) { boards = []; return draw(); }
+  const here = keys.filter((key) => key.station === station());
+  if (!here.length) { boards = []; say(''); return draw(); }
   say('Looking for your sensors...');
   try {
     const found = [];
-    for (const key of keys) {
+    for (const key of here) {
       const answer = await post('/api/owner/boards', { owner: key.public });
       found.push(...answer.boards.map((board) => ({ ...board, key })));
     }
@@ -63,6 +66,7 @@ async function refresh() {
     if (boards.length === 1) ticked.add(boards[0].topic);
     say(boards.length ? '' : 'No boards with this key on this station yet. A board appears once it has your key and has connected.');
   } catch (e) {
+    boards = [];
     say(e.message);
   }
   draw();
@@ -189,7 +193,12 @@ function drawCommands() {
 
 function draw() {
   $('keys').replaceChildren(...keys.map((key) => element('li', {}, `${key.name} `,
-    element('small', { textContent: key.remembered ? 'remembered on this computer' : 'until you close this page' }),
+    element('small', { textContent: `${key.remembered ? 'remembered on this computer' : 'until you close this page'}${key.station === station() ? '' : `, for ${key.station}`}` }),
+    ...(key.station === station() ? [] : [button('Use with this station', async () => {
+      key.station = station();
+      if (key.remembered) await stored('readwrite', (store) => store.put(key));
+      refresh();
+    })]),
     button('Forget', async () => {
       await stored('readwrite', (store) => store.delete(key.public));
       keys = keys.filter((k) => k !== key);
@@ -227,8 +236,9 @@ $('load').addEventListener('change', async (event) => {
 $('open').addEventListener('submit', async (event) => {
   event.preventDefault();
   try {
-    const key = { ...await ownerKey($('key').value), name: $('name').value.trim() || `Key ${keys.length + 1}`, remembered: $('remember').checked };
+    const key = { ...await ownerKey($('key').value), name: $('name').value.trim() || `Key ${keys.length + 1}`, remembered: $('remember').checked, station: station() };
     if (key.remembered) await stored('readwrite', (store) => store.put(key));
+    else if (keys.some((k) => k.public === key.public && k.remembered)) await stored('readwrite', (store) => store.delete(key.public));
     keys = [...keys.filter((k) => k.public !== key.public), key];
     $('key').value = $('name').value = '';
     await refresh();
