@@ -2,7 +2,7 @@
 // them on, so a key never leaves the browser.
 import { ownerKey, signCommand, topicMac, boardLabel } from './owner.js';
 import { pictureFor } from './fields.js';
-import { GROUPS, readReply } from './commands.js';
+import { GROUPS, readReply, waitingText } from './commands.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (text) => { $('says').textContent = text; };
@@ -21,7 +21,8 @@ const button = (textContent, click, props = {}) => {
 let keys = [];
 let boards = [];
 const ticked = new Set();    // board topics
-const results = new Map();   // board topic -> what to show under it
+const LOG = 'wesense-my-sensors-log';
+let results = new Map();   // board topic -> what was sent to it and what came back, newest first
 let open = 'check';          // the group on show
 
 const database = () => new Promise((resolve, reject) => {
@@ -78,6 +79,9 @@ async function refresh() {
     if (found.some((b) => !b.sensors)) throw new Error('This station runs an older map service. Its operator needs to update it.');
     if (search !== asked) return;
     boards = found.sort((a, b) => a.name.localeCompare(b.name));
+    for (const board of boards) {
+      for (const entry of results.get(board.topic) ?? []) if (entry.pending && entry.ticket) follow(board, entry);
+    }
     for (const topic of ticked) if (!boards.some((b) => b.topic === topic)) ticked.delete(topic);
     if (boards.length === 1) ticked.add(boards[0].topic);
     say(boards.length ? '' : 'No boards with this key on this station yet. A board appears once it has your key and has connected.');
@@ -95,15 +99,22 @@ const ago = (time) => {
   return minutes < 48 * 60 ? `seen ${Math.round(minutes / 60)} h ago` : `seen ${Math.round(minutes / 1440)} days ago`;
 };
 
+const clock = (time) => new Date(time).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+// The running log under a board: what was sent and what came back, newest first.
 function resultBox(topic) {
-  const result = results.get(topic);
-  if (!result) return '';
-  const box = element('div', { className: `result${result.ok === false ? ' failed' : ''}` },
-    element('strong', { textContent: `${result.ok === undefined ? '…' : result.ok ? '✓' : '✗'} ${result.label}` }));
-  if (result.facts) {
-    box.append(element('dl', {}, ...result.facts.flatMap(([name, value]) => [element('dt', { textContent: name }), element('dd', { textContent: value })])));
-  } else if (result.text) box.append(element('p', { textContent: result.text }));
-  return box;
+  const entries = results.get(topic);
+  if (!entries?.length) return '';
+  return element('ol', { className: 'results' }, ...entries.map((result) => {
+    const when = [`sent ${clock(result.sent)}`, result.at && `answered ${clock(result.at)}`].filter(Boolean).join(', ');
+    const box = element('li', { className: `result${result.ok === false ? ' failed' : ''}` },
+      element('strong', { textContent: `${result.pending ? '…' : result.ok ? '✓' : '✗'} ${result.label}` }),
+      element('small', { textContent: when }));
+    if (result.facts) {
+      box.append(element('dl', {}, ...result.facts.flatMap(([name, value]) => [element('dt', { textContent: name }), element('dd', { textContent: value })])));
+    } else if (result.text) box.append(element('p', { textContent: result.text }));
+    return box;
+  }));
 }
 
 function drawBoards() {
@@ -124,27 +135,77 @@ const targets = (sensor) => boards.filter((b) => ticked.has(b.topic) && (!sensor
 // Whether to offer it at all: some ticked board (or, with none ticked, some board) has the sensor.
 const offered = (sensor) => !sensor || boards.some((b) => (!ticked.size || ticked.has(b.topic)) && b.sensors.some((s) => sensor.test(s)));
 
+// The log is kept in this browser for remembered keys, so an answer can be collected later.
+function save() {
+  const kept = new Set(keys.filter((key) => key.remembered).map((key) => key.public));
+  const log = [...results].map(([topic, entries]) => [topic, entries.filter((entry) => kept.has(entry.key))]);
+  localStorage.setItem(LOG, JSON.stringify(Object.fromEntries(log.filter(([, entries]) => entries.length))));
+}
+
+function settle(entry, outcome) {
+  Object.assign(entry, { facts: null, at: Date.now() }, outcome, { pending: false });
+  save();
+  drawBoards();
+}
+
+// A sleeping board answers when it next wakes. The station holds the answer; this asks for it.
+const followed = new WeakSet();
+async function follow(board, entry) {
+  if (followed.has(entry)) return;
+  followed.add(entry);
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    try {
+      const answer = await post(board.key.station, '/api/owner/reply', { ticket: entry.ticket });
+      if (answer.reply === null && answer.waiting) continue;
+      return settle(entry, { ...readReply(answer.reply), ...(answer.at && { at: answer.at }) });
+    } catch (e) {
+      return settle(entry, { ok: false, text: e.message });
+    }
+  }
+}
+
+// What to say while a board has not answered, going by when it last sent readings.
+async function sleeping(board) {
+  try {
+    const answer = await post(board.key.station, '/api/owner/boards', { owner: board.key.public });
+    return waitingText(answer.boards.find((b) => b.topic === board.topic)?.seen, Date.now());
+  } catch (e) {
+    return `Sent. Could not ask the station when the board last checked in: ${e.message}`;
+  }
+}
+
 async function send(command, value, to) {
   say('');
   if ((command.confirm || to.length > 1)
     && !confirm(`${command.label}${value ? ` (${value})` : ''}: send to ${to.map(boardLabel).join(', ')}?`)) return;
   const label = `${command.label}${command.value && value ? `: ${value}` : ''}`;
-  for (const board of to) results.set(board.topic, { label, text: 'Waiting for the board...' });
+  const queue = to.map((board) => {
+    const entry = { key: board.key.public, label, sent: Date.now(), text: 'Waiting for the board...', pending: true };
+    results.set(board.topic, [entry, ...(results.get(board.topic) ?? [])].slice(0, 20));
+    return [board, entry];
+  });
+  save();
   drawBoards();
-  const queue = [...to];
   // A few at a time: the station holds a broker connection for each one it is waiting on.
   await Promise.all(Array.from({ length: 4 }, async () => {
-    for (let board = queue.shift(); board; board = queue.shift()) {
-      let result;
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const [board, entry] = next;
       try {
         const mac = topicMac(board.topic.split('_').pop());
         const message = await signCommand(board.key, mac, command.path, value);
-        result = readReply((await post(board.key.station, '/api/owner/command', { topic: board.topic, message })).reply);
+        const sent = await post(board.key.station, '/api/owner/command', { topic: board.topic, message });
+        if (!sent.ticket) {
+          settle(entry, readReply(sent.reply));
+          continue;
+        }
+        Object.assign(entry, { ticket: sent.ticket, text: await sleeping(board) });
+        save();
+        drawBoards();
+        follow(board, entry);
       } catch (e) {
-        result = { ok: false, text: e.message };
+        settle(entry, { ok: false, text: e.message });
       }
-      results.set(board.topic, { label, ...result });
-      drawBoards();
     }
   }));
 }
@@ -219,6 +280,8 @@ function draw() {
     button('Forget', async () => {
       await stored('readwrite', (store) => store.delete(key.public));
       keys = keys.filter((k) => k !== key);
+      for (const [topic, entries] of results) results.set(topic, entries.filter((e) => e.key !== key.public));
+      save();
       refresh();
     }, { className: 'quiet' }))));
   $('add').open = !keys.length;
@@ -266,6 +329,11 @@ $('open').addEventListener('submit', async (event) => {
 
 try {
   keys = await stored('readonly', (store) => store.getAll());
+  results = new Map(Object.entries(JSON.parse(localStorage.getItem(LOG) ?? '{}')));
+  // Closed before the station had answered: there is nothing to ask it for
+  for (const entry of [...results.values()].flat()) {
+    if (entry.pending && !entry.ticket) Object.assign(entry, { pending: false, ok: false, text: 'The page was closed before the station answered.' });
+  }
 } catch (e) {
   say(`This browser would not open the saved keys: ${e.message}`);
 }

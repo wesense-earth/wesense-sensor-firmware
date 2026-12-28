@@ -96,3 +96,11 @@ export function readReply(raw) {
     ? parts.map((part) => [part.slice(0, part.indexOf(': ')), part.slice(part.indexOf(': ') + 2)]) : null;
   return { ok: reply.status !== 'ERROR', text, facts };
 }
+
+// Shown while a board has not answered. `seen` is when it last sent readings, every 5 minutes.
+export function waitingText(seen, now) {
+  if (!seen) return 'Sent. The board has sent no readings yet. Come back in a few minutes.';
+  const minutes = Math.max(0, (now - new Date(seen)) / 60000);
+  if (minutes > 11) return `Sent. The board last checked in ${Math.round(minutes)} minutes ago, so it may be offline. A sleeping board answers when it next wakes.`;
+  return `Sent. The board last checked in ${Math.floor(minutes)} min ago. Come back in about ${Math.max(1, Math.ceil(5 - (minutes % 5)))} min.`;
+}
