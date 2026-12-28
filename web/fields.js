@@ -111,7 +111,7 @@ export const GROUPS = [
   { title: 'Power and time', advanced: true, fields: [
     ['battery', 'Running on a battery', 'Reports the battery level. Leave off for USB-powered boards, which would report the charger instead.', yesNo],
     ['battery_pin', 'Battery sense pin', 'For your own wiring: the GPIO of a 2:1 divider across one lithium cell. -1 uses the board\'s own.'],
-    ['deep_sleep', 'Deep sleep', 'For battery LoRaWAN sensors: sleeps between transmissions. No VOC, NOx or gas readings, and no updates over WiFi.', yesNo],
+    ['deep_sleep', 'Deep sleep', 'For battery sensors: sleeps between readings. A WiFi sensor sleeps only with no sensors other than SHT4x and MS5611, stays awake for 10 minutes after a reset, and takes commands and updates only then. A LoRaWAN sensor sends no VOC, NOx or gas readings and takes no updates over WiFi.', yesNo],
     ['gps_time', 'Take the time from GPS', 'For sensors with no internet.', yesNo],
     ['gmt_offset', 'Time zone, seconds from UTC', '43200 is UTC+12. Stored data is always UTC.'],
     ['dst_offset', 'Daylight saving, seconds', '3600 while daylight saving applies, otherwise 0.'],

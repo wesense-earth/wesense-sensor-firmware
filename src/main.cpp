@@ -31,6 +31,7 @@ const bool INCLUDE_LOCATION_IN_MQTT = true;       // Include location in MQTT pa
 #include <sodium.h>
 #include "owner_command.h"
 #include "sht4x_variant.h"
+#include "low_power.h"
 #include "median_read.h"
 #include "sensor_health.h"
 
@@ -4123,13 +4124,37 @@ void clearLoRaWANSession() {
   Serial.println(F("[DeepSleep] LoRaWAN session cleared"));
 }
 
+// A sensor a WiFi node cannot sleep with: waking restarts it, or it has to run without a break
+static const char* sensorThatStopsSleep() {
+  if (scd4xAvailable) return "SCD4x";
+  if (scd30Available) return "SCD30";
+  if (cm1106cAvailable || c8co2Available) return "CM1106-C";
+  if (sgp41Available) return "SGP41";
+  if (bme680Available) return "BME680";
+  if (pms5003Available) return "PMS5003";
+  if (ina219Available) return "INA219";
+  if (tmp117Available) return "TMP117";
+  if (aht20Available) return "AHT20";
+  if (bmp280Available) return "BMP280";
+  if (bmp390Available) return "BMP390";
+  if (gpsAvailable) return "GPS";
+  return nullptr;
+}
+
+static bool wifiSleepConfigured() {
+  return ENABLE_DEEP_SLEEP && !(HAS_LORA() && !DISABLE_LORAWAN) && ENABLE_WIFI && ENABLE_MQTT &&
+         !WIFI_STOP_AFTER_TIME_SYNC;
+}
+
+static bool wifiSleepValid() { return wifiSleepConfigured() && !sensorThatStopsSleep(); }
+
 // --- Deep Sleep Entry Function ---
 
 // Enter deep sleep for specified duration (milliseconds)
 // Call this after successful LoRaWAN transmission
 void enterDeepSleep(unsigned long sleepDurationMs) {
   // Validate deep sleep is allowed
-  if (!isDeepSleepValid()) {
+  if (!isDeepSleepValid() && !wifiSleepValid()) {
     Serial.println(F("[DeepSleep] Deep sleep not valid for current config - skipping"));
     return;
   }
@@ -7793,6 +7818,7 @@ void setup() {
   // Not while new firmware is on trial: waking is a restart, which would roll it back
   if (!otaOnTrial) waitIfBatteryFlat();
   
+  if (!isWakeFromDeepSleep()) {
   #ifdef CONFIG_IDF_TARGET_ESP32C3
     // ESP32-C3: Uses native USB-CDC, wait briefly but don't hang
     delay(2000); // Longer delay for native USB-CDC initialization
@@ -7811,6 +7837,7 @@ void setup() {
   #endif
   
   delay(500);
+  }
   settingsWaitUntilComplete();
   
   #ifdef CONFIG_IDF_TARGET_ESP32C3
@@ -7832,6 +7859,8 @@ void setup() {
   rtc_bootCount++;  // Increment on every boot (cold or warm)
 
   bool wakeFromDeepSleep = isWakeFromDeepSleep();
+  // The sensor stayed powered through the sleep, so there is nothing to settle
+  if (wakeFromDeepSleep) ms5611WarmupReadsRemaining = 0;
 
   if (wakeFromDeepSleep) {
     Serial.println(F("\n========== WAKE FROM DEEP SLEEP =========="));
@@ -9008,6 +9037,14 @@ void setup() {
   if (ENABLE_DEEP_SLEEP && isDeepSleepValid()) {
     logDeepSleepSensorWarnings();
   }
+  if (wifiSleepConfigured()) {
+    if (sensorThatStopsSleep())
+      Serial.printf("Deep sleep: NOT sleeping - it cannot be used with a %s. Set deep_sleep=0 or unplug it.\n",
+                    sensorThatStopsSleep());
+    else if (!isWakeFromDeepSleep())
+      Serial.printf("Deep sleep: awake for %lu minutes, then sleeping between readings\n",
+                    (unsigned long)(SLEEP_COLD_AWAKE_MS / 60000));
+  }
 
   debugPrintln("----------------------------------");
   debugPrintln("Setup complete. Entering loop.");
@@ -9020,7 +9057,7 @@ void setup() {
 
   // Show ready status before entering main loop
   updateBootStatus("Ready!");
-  delay(1000);  // Brief pause to show "Ready!"
+  if (!isWakeFromDeepSleep()) delay(1000);  // Brief pause to show "Ready!"
   Serial.println("About to enter main loop...");
   Serial.flush();
 
@@ -9794,7 +9831,7 @@ uint32_t readAllSensors() {
       updateSensorReading("pressure", bme_pressure_hPa, "BME680", 4, "pressure");
 
       // Gas resistance only valid with continuous operation (skip in deep sleep mode)
-      if (!ENABLE_DEEP_SLEEP) {
+      if (!isDeepSleepValid()) {
         Serial.printf("  Pressure: %.2f hPa, Gas: %.2f kOhm\n", bme_pressure_hPa, bme_v[3]);
         // BME680 is the only gas resistance sensor, priority 1
         updateSensorReading("gas_resistance", bme_v[3], "BME680", 1, "gas_resistance");
@@ -9982,7 +10019,7 @@ uint32_t readAllSensors() {
   // --- VOC/NOx Sensor (SGP41) ---
   // NOTE: SGP41 requires continuous operation for gas index algorithm
   // In deep sleep mode, readings are inaccurate and MUST be skipped
-  if (sgp41Available && !ENABLE_DEEP_SLEEP) {
+  if (sgp41Available && !isDeepSleepValid()) {
     // Get compensation values from best available sensors
     float compensationT = currentBestReadings.temperature.valid ? currentBestReadings.temperature.value : 25.0f;
     float compensationRH = currentBestReadings.humidity.valid ? currentBestReadings.humidity.value : 50.0f;
@@ -10008,7 +10045,7 @@ uint32_t readAllSensors() {
     } else {
       Serial.printf("SGP41 read failed, error: %d\n", sgpError);
     }
-  } else if (sgp41Available && ENABLE_DEEP_SLEEP) {
+  } else if (sgp41Available && isDeepSleepValid()) {
     // Skip SGP41 in deep sleep mode - gas index algorithm requires continuous operation
     static bool sgp41_warned = false;
     if (!sgp41_warned) {
@@ -10427,9 +10464,11 @@ void loop() {
   // Only runs when LoRaWAN is disabled - reads sensors and publishes to MQTT
   // When LoRaWAN is enabled, MQTT publishing happens during LoRaWAN's sensor read cycle
   bool lorawanEnabled = HAS_LORA() && !DISABLE_LORAWAN;
+  static uint32_t publishedAt = 0;
 
   if (!lorawanEnabled && ENABLE_MQTT && wifiConnected) {
-    if (millis() - lastMqttPublishTime >= MQTT_PUBLISH_INTERVAL_MS) {
+    bool sendNow = wifiSleepValid() && !publishedAt && client.connected() && getCurrentUnixTime() > 0;
+    if (sendNow || millis() - lastMqttPublishTime >= MQTT_PUBLISH_INTERVAL_MS) {
       lastMqttPublishTime = millis();
 
       Serial.println(F("\n=== MQTT PUBLISH CYCLE ==="));
@@ -10442,6 +10481,7 @@ void loop() {
       // WiFi version includes per-reading timestamps for accuracy
       // (LoRaWAN omits per-reading timestamps to save bandwidth)
       publishAllSensorsMQTT(cycleTimestamp);
+      if (client.connected()) publishedAt = millis();
 
       Serial.printf("MQTT cycle complete. Next publish in %lu seconds.\n",
                     MQTT_PUBLISH_INTERVAL_MS / 1000);
@@ -10449,6 +10489,13 @@ void loop() {
       // Log sensor cycle to syslog
       syslog.info("sensor_cycle complete heap=" + String(ESP.getFreeHeap()));
     }
+  }
+
+  // New firmware on trial stays awake: waking is a restart, which would roll it back
+  if (wifiSleepValid() && !otaOnTrial && wifiSleepDue(isWakeFromDeepSleep(), millis(), publishedAt)) {
+    client.disconnect();
+    delay(100);
+    enterDeepSleep(wifiSleepMs(MQTT_PUBLISH_INTERVAL_MS, isWakeFromDeepSleep() ? millis() : 0));
   }
 
   // ==============================================
