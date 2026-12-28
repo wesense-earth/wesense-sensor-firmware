@@ -50,7 +50,7 @@ function card(board) {
   const other = element('form', {}, element('label', {}, 'Command', path), element('label', {}, 'Value', value),
     element('p', {}, element('button', { className: 'quiet', textContent: 'Send' })));
   other.addEventListener('submit', (event) => { event.preventDefault(); send(board, reply, path.value, value.value); });
-  return element('fieldset', {}, element('legend', { textContent: board.name }),
+  return element('fieldset', {}, element('legend', { textContent: [board.name, board.board, `ID …${topicMac(board.topic.split('_').pop()).slice(-4)}`].filter(Boolean).join(' · ') }),
     element('p', {}, element('code', { textContent: board.topic }), ` — firmware ${board.version}`),
     element('div', { className: 'buttons' }, ...buttons),
     element('details', {}, element('summary', { textContent: 'Other command' }), other), reply);
