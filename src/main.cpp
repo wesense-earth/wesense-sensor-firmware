@@ -1899,7 +1899,6 @@ int bmp390WarmupReadsRemaining = 2;  // Skip publishing first 2 reads after boot
 
 MS5611 ms5611(0x77);  // Default I2C address, can also be 0x76
 bool ms5611Available = false;
-int ms5611WarmupReadsRemaining = 2;  // Skip publishing first 2 reads after boot (sensor stabilization)
 
 Adafruit_BME680 bme680;
 bool bme680Available = false;
@@ -7854,7 +7853,7 @@ void setup() {
 
   bool wakeFromDeepSleep = isWakeFromDeepSleep();
   // The sensor stayed powered through the sleep, so there is nothing to settle
-  if (wakeFromDeepSleep) ms5611WarmupReadsRemaining = bmp390WarmupReadsRemaining = 0;
+  if (wakeFromDeepSleep) bmp390WarmupReadsRemaining = 0;
 
   if (wakeFromDeepSleep) {
     Serial.println(F("\n========== WAKE FROM DEEP SLEEP =========="));
@@ -9930,22 +9929,14 @@ uint32_t readAllSensors() {
       float pressure_hPa = ms_v[0];
       float ms5611_temp = ms_v[1];
 
-      // Skip publishing first 2 reads after boot - sensor needs time to stabilize
-      if (ms5611WarmupReadsRemaining > 0) {
-        Serial.println("MS5611 (WARMUP - not publishing):");
-        Serial.printf("  Pressure: %.2f hPa, Temp: %.2f °C (skipping %d more reads)\n",
-                      pressure_hPa, ms5611_temp, ms5611WarmupReadsRemaining);
-        ms5611WarmupReadsRemaining--;
+      Serial.println("MS5611:");
+      Serial.printf("  Pressure: %.2f hPa, Temp: %.2f °C\n", pressure_hPa, ms5611_temp);
+      // MS5611 is highest precision pressure sensor - priority 1
+      updateSensorReading("pressure", pressure_hPa, "MS5611", 1, "pressure");
+      if (!DISABLE_MS5611_TEMPERATURE) {
+        updateSensorReading("temperature", ms5611_temp, "MS5611", 5, "temperature");
       } else {
-        Serial.println("MS5611:");
-        Serial.printf("  Pressure: %.2f hPa, Temp: %.2f °C\n", pressure_hPa, ms5611_temp);
-        // MS5611 is highest precision pressure sensor - priority 1
-        updateSensorReading("pressure", pressure_hPa, "MS5611", 1, "pressure");
-        if (!DISABLE_MS5611_TEMPERATURE) {
-          updateSensorReading("temperature", ms5611_temp, "MS5611", 5, "temperature");
-        } else {
-          Serial.println("  (Temperature disabled by config)");
-        }
+        Serial.println("  (Temperature disabled by config)");
       }
     } else {
       Serial.println("MS5611 read failed or the readings disagreed");
