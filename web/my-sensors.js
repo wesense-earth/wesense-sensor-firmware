@@ -76,7 +76,7 @@ $('open').addEventListener('submit', async (event) => {
   try {
     const { boards } = await post('/api/owner/boards', { owner: await publicKey($('key').value) });
     $('boards').replaceChildren(...boards.map(card));
-    say(boards.length ? '' : 'No sensors with this key on this station. Put the key on a board with the web flasher.');
+    say(boards.length ? '' : 'No boards with this key on this station yet. A board appears once it has your key (step 1 above) and has connected.');
   } catch (e) {
     say(e.message);
   }

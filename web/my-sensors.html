@@ -8,27 +8,41 @@
 <script>
   // wesense.earth remembers the theme under this key; this page shares it
   document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
+  addEventListener('click', e => {
+    if (e.target.id !== 'theme') return;
+    const d = document.documentElement.dataset;
+    d.theme = d.theme === 'dark' ? 'light' : 'dark';
+    localStorage.setItem('theme', d.theme);
+  });
 </script>
+<script defer src="https://wesense.earth/menu.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="site">
   <a class="brand" href="https://wesense.earth/"><img src="https://wesense.earth/logos/logo-mark.png" alt="" width="32" height="32">WeSense</a>
-  <a class="app" href="https://map.wesense.earth/#dashboard">Dashboard</a>
-  <a class="app" href="https://map.wesense.earth/#map">Map</a>
-  <a class="app" href="https://map.wesense.earth/#stats">Stats</a>
-  <a class="app" href="https://map.wesense.earth/#visualisations">Visualisations</a>
-  <span class="sep" aria-hidden="true">|</span>
-  <a href="./">Flasher</a>
-  <a href="https://docs.wesense.earth/">Docs</a>
+  <wesense-menu></wesense-menu>
+  <button id="theme" type="button" aria-label="Toggle dark mode"></button>
 </header>
 <main class="narrow">
   <h1>My sensors</h1>
-  <p class="lead">Command the boards that have your owner key.</p>
-  <p>Your key stays in this browser. It signs each command here, and only the command and its signature are sent.</p>
+  <p class="lead">Check on your own boards and control them: status, updates, power and restart.</p>
+  <fieldset>
+    <legend>How to use this page</legend>
+    <ol>
+      <li><strong>Once per board, over USB:</strong> open the <a href="./">Flasher</a>, connect the board and find
+        <em>Own this board</em>. Create a key and save it (or paste the one you have), press
+        <em>Use this key for this board</em>, then save the settings.</li>
+      <li><strong>Here:</strong> paste that same key below, or load the file you saved. One key covers all your boards.</li>
+      <li>Press <em>Show my sensors</em>. Each of your boards appears with its buttons.</li>
+    </ol>
+    <p>Your key stays in this browser: it signs each command here, and only the command and its signature are sent.
+      <a href="https://docs.wesense.earth/architecture/owner-keys">How this works</a></p>
+  </fieldset>
   <form id="open">
-    <label>Station <input id="station" type="url" required></label>
+    <label>Station <input id="station" type="url" required>
+      <small>The map your boards report to. Leave it as it is unless your boards use another station.</small></label>
     <label>Owner key <input id="key" type="password" autocomplete="off" spellcheck="false" required></label>
     <label class="inline"><input type="checkbox" id="show"> Show</label>
     <label>Load your key from a file <input type="file" id="load" accept=".txt,text/plain"></label>
