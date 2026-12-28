@@ -122,6 +122,25 @@ const targets = (sensor) => boards.filter((b) => ticked.has(b.topic) && (!sensor
 // Whether to offer it at all: some ticked board (or, with none ticked, some board) has the sensor.
 const offered = (sensor) => !sensor || boards.some((b) => (!ticked.size || ticked.has(b.topic)) && b.sensors.some((s) => sensor.test(s)));
 
+// A sleeping board answers when it next wakes. The station holds the answer; this asks for it.
+async function follow(board, ticket, shown) {
+  while (results.get(board.topic) === shown) {   // until a newer command takes its place
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    let result;
+    try {
+      const answer = await post(board.key.station, '/api/owner/reply', { ticket });
+      if (answer.reply === null && answer.waiting) continue;
+      result = readReply(answer.reply);
+    } catch (e) {
+      result = { ok: false, text: e.message };
+    }
+    if (results.get(board.topic) !== shown) return;
+    results.set(board.topic, { label: shown.label, ...result });
+    drawBoards();
+    return;
+  }
+}
+
 async function send(command, value, to) {
   say('');
   if ((command.confirm || to.length > 1)
@@ -137,12 +156,17 @@ async function send(command, value, to) {
       try {
         const mac = topicMac(board.topic.split('_').pop());
         const message = await signCommand(board.key, mac, command.path, value);
-        result = readReply((await post(board.key.station, '/api/owner/command', { topic: board.topic, message })).reply);
+        const sent = await post(board.key.station, '/api/owner/command', { topic: board.topic, message });
+        result = sent.ticket
+          ? { text: 'Sent. No answer yet: a sleeping board answers when it next wakes, within about 5 minutes.', ticket: sent.ticket }
+          : readReply(sent.reply);
       } catch (e) {
         result = { ok: false, text: e.message };
       }
-      results.set(board.topic, { label, ...result });
+      const shown = { label, ...result };
+      results.set(board.topic, shown);
       drawBoards();
+      if (shown.ticket) follow(board, shown.ticket, shown);
     }
   }));
 }
