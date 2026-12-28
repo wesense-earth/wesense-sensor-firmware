@@ -1,6 +1,6 @@
 // Commands for the boards that have this owner key. They are signed here; the station only passes
 // them on, so the key never leaves the browser.
-import { publicKey, signCommand, topicMac } from './owner.js';
+import { publicKey, signCommand, topicMac, boardLabel } from './owner.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (text) => { $('says').textContent = text; };
@@ -50,7 +50,7 @@ function card(board) {
   const other = element('form', {}, element('label', {}, 'Command', path), element('label', {}, 'Value', value),
     element('p', {}, element('button', { className: 'quiet', textContent: 'Send' })));
   other.addEventListener('submit', (event) => { event.preventDefault(); send(board, reply, path.value, value.value); });
-  return element('fieldset', {}, element('legend', { textContent: board.name }),
+  return element('fieldset', {}, element('legend', { textContent: boardLabel(board) }),
     element('p', {}, element('code', { textContent: board.topic }), ` — firmware ${board.version}`),
     element('div', { className: 'buttons' }, ...buttons),
     element('details', {}, element('summary', { textContent: 'Other command' }), other), reply);
