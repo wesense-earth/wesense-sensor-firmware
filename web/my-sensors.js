@@ -58,6 +58,17 @@ function card(board) {
 
 $('station').value = new URLSearchParams(location.search).get('station') ?? 'https://map.wesense.earth';
 $('show').addEventListener('change', () => { $('key').type = $('show').checked ? 'text' : 'password'; });
+$('load').addEventListener('change', async (event) => {
+  try {
+    const key = (await event.target.files[0].text()).trim();
+    await publicKey(key);   // throws unless it is a whole owner key
+    $('key').value = key;
+    say('Key loaded.');
+  } catch (e) {
+    say(e.message);
+  }
+  event.target.value = '';
+});
 $('open').addEventListener('submit', async (event) => {
   event.preventDefault();
   say('Looking for your sensors...');

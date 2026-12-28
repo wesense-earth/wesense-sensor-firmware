@@ -357,6 +357,17 @@ $('own-copy').addEventListener('click', async () => {
   ownSays('Copied. Paste it somewhere safe.');
 });
 $('own-save').addEventListener('click', () => download('wesense-owner-key.txt', `${$('own-key').value}\n`, 'text/plain'));
+$('own-load').addEventListener('change', async (event) => {
+  try {
+    const key = (await event.target.files[0].text()).trim();
+    await publicKey(key);   // throws unless it is a whole owner key
+    $('own-key').value = key;
+    ownSays('Key loaded. Press “Use this key for this board”.');
+  } catch (e) {
+    ownSays(e.message);
+  }
+  event.target.value = '';
+});
 $('own-use').addEventListener('click', async () => {
   try {
     if (!$('settings').elements.owner_key) throw new Error('This board\'s firmware has no owner key: flash the latest version first.');
