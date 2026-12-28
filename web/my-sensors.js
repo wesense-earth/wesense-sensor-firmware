@@ -41,8 +41,9 @@ async function stored(mode, use) {
 
 const station = () => new URL($('station').value).origin;
 
-async function post(path, body) {
-  const response = await fetch(new URL(path, $('station').value), {
+// `to` is the station a key is tied to, never whatever the Station box says at that moment.
+async function post(to, path, body) {
+  const response = await fetch(new URL(path, to), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   const answer = await response.json().catch(() => ({}));
@@ -50,23 +51,37 @@ async function post(path, body) {
   return answer;
 }
 
+let asked = 0;   // only the latest search is shown
+
+// A station other than the usual one is named wherever a key is handed to it.
+function showStation() {
+  const usual = station() === 'https://map.wesense.earth';
+  $('add-key').textContent = usual ? 'Add key' : `Add key for ${station()}`;
+  if (!usual) $('where').open = true;
+}
+
 async function refresh() {
+  const search = ++asked;
+  boards = [];
+  draw();
+  showStation();
   const here = keys.filter((key) => key.station === station());
-  if (!here.length) { boards = []; say(''); return draw(); }
+  if (!here.length) return say('');
   say('Looking for your sensors...');
   try {
     const found = [];
     for (const key of here) {
-      const answer = await post('/api/owner/boards', { owner: key.public });
+      const answer = await post(key.station, '/api/owner/boards', { owner: key.public });
       found.push(...answer.boards.map((board) => ({ ...board, key })));
     }
     if (found.some((b) => !b.sensors)) throw new Error('This station runs an older map service. Its operator needs to update it.');
+    if (search !== asked) return;
     boards = found.sort((a, b) => a.name.localeCompare(b.name));
     for (const topic of ticked) if (!boards.some((b) => b.topic === topic)) ticked.delete(topic);
     if (boards.length === 1) ticked.add(boards[0].topic);
     say(boards.length ? '' : 'No boards with this key on this station yet. A board appears once it has your key and has connected.');
   } catch (e) {
-    boards = [];
+    if (search !== asked) return;
     say(e.message);
   }
   draw();
@@ -122,7 +137,7 @@ async function send(command, value, to) {
       try {
         const mac = topicMac(board.topic.split('_').pop());
         const message = await signCommand(board.key, mac, command.path, value);
-        result = readReply((await post('/api/owner/command', { topic: board.topic, message })).reply);
+        result = readReply((await post(board.key.station, '/api/owner/command', { topic: board.topic, message })).reply);
       } catch (e) {
         result = { ok: false, text: e.message };
       }
@@ -194,7 +209,7 @@ function drawCommands() {
 function draw() {
   $('keys').replaceChildren(...keys.map((key) => element('li', {}, `${key.name} `,
     element('small', { textContent: `${key.remembered ? 'remembered on this computer' : 'until you close this page'}${key.station === station() ? '' : `, for ${key.station}`}` }),
-    ...(key.station === station() ? [] : [button('Use with this station', async () => {
+    ...(key.station === station() ? [] : [button(`Use with ${station()}`, async () => {
       key.station = station();
       if (key.remembered) await stored('readwrite', (store) => store.put(key));
       refresh();
