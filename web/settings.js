@@ -13,7 +13,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CACHE = 'wesense.settings';
 let lines = [], original = {}, regions;
 let link = null;       // the open connection to a board
-let flashed = null;    // the port just flashed, so connecting afterwards does not ask again
+let flashed = false;   // the board chosen has just been flashed: its settings are the next step
 let need = '';   // the setting a starting board last said it lacks
 
 // ---- Steps 1 to 3: device, firmware, flash ----
@@ -36,7 +36,7 @@ function step() {
 function chooseBoard(id) {
   if (!BOARDS.some((b) => b.id === id)) return;
   boardId = id;
-  flashed = null;
+  flashed = false;
   $('pick-device').textContent = board().name;
   $('device-image').src = board().image;
   step();
@@ -64,7 +64,7 @@ async function listVersions() {
       const choice = el('button', { type: 'button', className: 'choice row' }, v.version, el('small', {}, v === versions[0] ? `${localTime(v.date)}, newest` : localTime(v.date)));
       choice.addEventListener('click', () => {
         version = v.version;
-        flashed = null;
+        flashed = false;
         $('pick-firmware').textContent = version;
         $('versions').close();
         step();
@@ -245,13 +245,14 @@ async function readLines(reader) {
   }
 }
 
-async function openLink() {
+// The browser asks which port every time: the board there a moment ago may not be the one meant now.
+// Only straight after a flash is the port already known.
+async function openLink(known) {
   if (link) return;
-  const port = flashed ?? await usb().requestPort();
+  const port = known ?? await usb().requestPort();
   try {
     await port.open({ baudRate: 115200 });
   } catch (e) {
-    flashed = null;
     throw new Error(`that port would not open (${e.message}). Close anything else using it, then try again`);
   }
   const mine = link = { port, reader: port.readable.getReader(), writer: port.writable.getWriter() };
@@ -295,11 +296,11 @@ async function command(text, tries = 1, wait = 30000, waiting = () => {}) {   //
 }
 
 // `done` says what has just happened, and stays in front of the messages while the board starts.
-async function connect(done = '') {
+async function connect(done = '', port) {
   $('connect').disabled = $('logs').disabled = true;
   try {
     regions ??= await (await fetch('regions.json')).json();
-    await openLink();
+    await openLink(port);
     $('status').scrollIntoView({ behavior: 'smooth', block: 'center' });
     const reply = await command('get', 60, 3000, (s) => say(`${done}Waiting for the board to answer (${s} s). It can take a moment for the board to restart.`));
     await sleep(500);
@@ -386,7 +387,7 @@ $('flash').addEventListener('click', () => {
 });
 $('flash-now').addEventListener('click', () => {
   $('flash-summary').textContent = `${version} will be written to your ${board().name}`
-    + (link ? ', the board that is connected now.' : '. Your browser will then ask which port it is on.')
+    + '. Your browser will then ask which port it is on.'
     + ($('erase').checked ? ' Everything on it is erased first, saved settings included.' : ' Its saved settings are kept.');
   $('confirm-flash').showModal();
 });
@@ -400,9 +401,9 @@ async function fetchOk(url) {
 $('flash-yes').addEventListener('click', async () => {
   $('confirm-flash').close();
   const busy = ['pick-device', 'pick-firmware', 'flash-now', 'connect', 'logs'];
-  let written = false;
+  let written = false, port;
   try {
-    const port = link ? link.port : await usb().requestPort();   // asked straight from the click, as browsers require
+    port = await usb().requestPort();   // asked straight from the click, as browsers require
     for (const id of busy) $(id).disabled = true;
     await closeLink();
     $('progress').hidden = false;
@@ -437,7 +438,7 @@ $('flash-yes').addEventListener('click', async () => {
     } finally {
       await transport.disconnect();
     }
-    flashed = port;
+    flashed = true;
     written = true;
     step();
   } catch (e) {
@@ -451,7 +452,7 @@ $('flash-yes').addEventListener('click', async () => {
   if (!written) return;
   say(`Flashed ${version}. The board is restarting...`);
   await sleep(2000);   // the port is not there while the board resets
-  await connect(`Flashed ${version}. `);
+  await connect(`Flashed ${version}. `, port);
 });
 
 $('settings').addEventListener('input', () => { remember(); mark(); });
