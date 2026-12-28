@@ -4127,16 +4127,9 @@ void clearLoRaWANSession() {
 // A sensor a WiFi node cannot sleep with: waking restarts it, or it has to run without a break
 static const char* sensorThatStopsSleep() {
   if (scd4xAvailable) return "SCD4x";
-  if (scd30Available) return "SCD30";
   if (cm1106cAvailable || c8co2Available) return "CM1106-C";
   if (sgp41Available) return "SGP41";
-  if (bme680Available) return "BME680";
   if (pms5003Available) return "PMS5003";
-  if (ina219Available) return "INA219";
-  if (tmp117Available) return "TMP117";
-  if (aht20Available) return "AHT20";
-  if (bmp280Available) return "BMP280";
-  if (bmp390Available) return "BMP390";
   if (gpsAvailable) return "GPS";
   return nullptr;
 }
@@ -7860,7 +7853,7 @@ void setup() {
 
   bool wakeFromDeepSleep = isWakeFromDeepSleep();
   // The sensor stayed powered through the sleep, so there is nothing to settle
-  if (wakeFromDeepSleep) ms5611WarmupReadsRemaining = 0;
+  if (wakeFromDeepSleep) ms5611WarmupReadsRemaining = bmp390WarmupReadsRemaining = 0;
 
   if (wakeFromDeepSleep) {
     Serial.println(F("\n========== WAKE FROM DEEP SLEEP =========="));
@@ -8276,43 +8269,49 @@ void setup() {
   Serial.println("Initializing SCD30...");
   if (!DISABLE_SCD30 && sensorLocations.scd30.found) {
     Serial.println("SCD30: Initializing sensor...");
-    delay(1000); // Standard delay for sensor stabilization
+    if (!isWakeFromDeepSleep()) delay(1000); // Standard delay for sensor stabilization
 
     TwoWire* scd30Wire = getI2CBus(sensorLocations.scd30.bus);
 
     Serial.println("SCD30: Beginning sensor initialization...");
-    if (scd30.begin(*scd30Wire)) {
+    // After a sleep, begin() must not restart measuring or reset self-calibration
+    bool woke = isWakeFromDeepSleep();
+    if (scd30.begin(*scd30Wire, false, !woke)) {
       Serial.print("SCD30: Sensor initialized successfully on ");
       Serial.print(sensorLocations.scd30.bus == 0 ? "PRIMARY" : "SECONDARY");
       Serial.println(" I2C bus.");
       scd30Available = true;
 
-      // Set measurement interval (2-1800 seconds, default 2)
-      scd30.setMeasurementInterval(2);
-      Serial.println("SCD30: Measurement interval set to 2 seconds.");
+      if (!woke) {
+        // Set measurement interval (2-1800 seconds, default 2)
+        scd30.setMeasurementInterval(2);
+        Serial.println("SCD30: Measurement interval set to 2 seconds.");
 
-      // Configure automatic self-calibration (ASC) based on deployment
-      // SCD30 calls it ASC, same concept as SCD4x
-      // Disabled by default for urban deployments
-      scd30.setAutoSelfCalibration(false);
-      Serial.println("SCD30: Automatic Self-Calibration (ASC) disabled by default.");
-      Serial.println("SCD30: Use MQTT commands to enable ASC or perform forced recalibration.");
+        // Configure automatic self-calibration (ASC) based on deployment
+        // SCD30 calls it ASC, same concept as SCD4x
+        // Disabled by default for urban deployments
+        scd30.setAutoSelfCalibration(false);
+        Serial.println("SCD30: Automatic Self-Calibration (ASC) disabled by default.");
+        Serial.println("SCD30: Use MQTT commands to enable ASC or perform forced recalibration.");
+      }
 
       // Initialize calibration method tracking
       initializeFactoryCalibration("scd30");
 
-      // Test read to verify sensor is responding
-      delay(2500); // Wait for first measurement
-      if (scd30.dataAvailable()) {
-        float testCO2 = scd30.getCO2();
-        float testTemp = scd30.getTemperature();
-        float testHum = scd30.getHumidity();
-        Serial.println("SCD30: Initial test reading successful:");
-        Serial.print("  CO2: "); Serial.print(testCO2, 0); Serial.println(" ppm");
-        Serial.print("  Temp: "); Serial.print(testTemp, 2); Serial.println(" °C");
-        Serial.print("  Humidity: "); Serial.print(testHum, 2); Serial.println(" %");
-      } else {
-        Serial.println("SCD30: Note - Initial data not yet available (normal during warmup).");
+      if (!woke) {
+        // Test read to verify sensor is responding
+        delay(2500); // Wait for first measurement
+        if (scd30.dataAvailable()) {
+          float testCO2 = scd30.getCO2();
+          float testTemp = scd30.getTemperature();
+          float testHum = scd30.getHumidity();
+          Serial.println("SCD30: Initial test reading successful:");
+          Serial.print("  CO2: "); Serial.print(testCO2, 0); Serial.println(" ppm");
+          Serial.print("  Temp: "); Serial.print(testTemp, 2); Serial.println(" °C");
+          Serial.print("  Humidity: "); Serial.print(testHum, 2); Serial.println(" %");
+        } else {
+          Serial.println("SCD30: Note - Initial data not yet available (normal during warmup).");
+        }
       }
 
       Serial.println("SCD30: Initialization complete - sensor ready.");
@@ -9831,7 +9830,7 @@ uint32_t readAllSensors() {
       updateSensorReading("pressure", bme_pressure_hPa, "BME680", 4, "pressure");
 
       // Gas resistance only valid with continuous operation (skip in deep sleep mode)
-      if (!isDeepSleepValid()) {
+      if (!isDeepSleepValid() && !wifiSleepValid()) {
         Serial.printf("  Pressure: %.2f hPa, Gas: %.2f kOhm\n", bme_pressure_hPa, bme_v[3]);
         // BME680 is the only gas resistance sensor, priority 1
         updateSensorReading("gas_resistance", bme_v[3], "BME680", 1, "gas_resistance");
