@@ -85,7 +85,7 @@ def stamp_assets(out):
     assets = ("style.css", "settings.js", "fields.js", "owner.js", "commands.js", "my-sensors.js")
     stamp = hashlib.sha256(b"".join((out / n).read_bytes() for n in assets)).hexdigest()[:8]
     for page, names in (("index.html", ("style.css", "settings.js")), ("settings.js", ("./fields.js", "./owner.js")),
-                        ("my-sensors.html", ("style.css", "my-sensors.js")), ("my-sensors.js", ("./owner.js", "./commands.js"))):
+                        ("my-sensors.html", ("style.css", "my-sensors.js")), ("my-sensors.js", ("./owner.js", "./commands.js", "./fields.js"))):
         text = (out / page).read_text()
         for name in names:
             if text.count(name) != 1:

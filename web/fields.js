@@ -2,15 +2,21 @@
 // tests/web_fields.sh fails if one is missing here.
 
 export const BOARDS = [
-  { id: 'esp32', name: 'ESP32 DevKit / WROOM-32', env: 'esp32', set: {}, image: 'boards/generic.svg' },
-  { id: 'tbeam', name: 'LilyGO T-Beam v0.7 / v1.x', env: 'esp32', set: {}, image: 'boards/generic.svg' },
-  { id: 's3', name: 'ESP32-S3 DevKit', env: 'esp32s3', set: { tbeam_t3s3: '0' }, image: 'boards/generic.svg' },
-  { id: 'tbeams3', name: 'LilyGO T-Beam T3 S3 v1.2', env: 'esp32s3', set: { tbeam_t3s3: '1' }, image: 'boards/generic.svg' },
-  { id: 'c3', name: 'ESP32-C3', env: 'esp32c3', set: {}, image: 'boards/generic.svg' },
+  { id: 'esp32', name: 'ESP32 DevKit / WROOM-32', env: 'esp32', set: {}, image: 'boards/esp32.webp', models: ['ESP32 DevKit'] },
+  { id: 'tbeam', name: 'LilyGO T-Beam v0.7 / v1.x', env: 'esp32', set: {}, image: 'boards/tbeam.webp', models: ['LilyGo T-Beam', 'LilyGo T-Beam v0.7'] },
+  { id: 's3', name: 'ESP32-S3 DevKit', env: 'esp32s3', set: { tbeam_t3s3: '0' }, image: 'boards/s3.webp', models: ['ESP32-S3 DevKit'] },
+  { id: 'tbeams3', name: 'LilyGO T-Beam T3 S3 v1.2', env: 'esp32s3', set: { tbeam_t3s3: '1' }, image: 'boards/tbeams3.webp', models: ['LilyGo T3 S3'] },
+  { id: 'c3', name: 'ESP32-C3', env: 'esp32c3', set: {}, image: 'boards/c3.webp', models: ['ESP32-C3 DevKit'] },
   { id: 'solar', name: 'WeSense solar node', env: 'esp32c6', set: { beetle_c6: '0', solar_node: '1', battery: '1' }, image: 'boards/generic.svg' },
-  { id: 'c6', name: 'ESP32-C6 (generic)', env: 'esp32c6', set: { beetle_c6: '0', solar_node: '0' }, image: 'boards/generic.svg' },
-  { id: 'beetle', name: 'DFRobot Beetle ESP32-C6', env: 'esp32c6', set: { beetle_c6: '1', solar_node: '0' }, image: 'boards/generic.svg' },
+  { id: 'c6', name: 'ESP32-C6 (generic)', env: 'esp32c6', set: { beetle_c6: '0', solar_node: '0' }, image: 'boards/c6.webp', models: ['ESP32-C6 DevKit'] },
+  { id: 'beetle', name: 'DFRobot Beetle ESP32-C6', env: 'esp32c6', set: { beetle_c6: '1', solar_node: '0' }, image: 'boards/beetle.webp', models: ['DFRobot ESP32-C6 Beetle'] },
 ];
+
+// The picture for a board as the station names it; the drawing is for boards there is no picture of.
+export const pictureFor = (model) => {
+  const found = BOARDS.find((b) => b.models?.includes(model));
+  return found ? found.image : 'boards/generic.svg';
+};
 
 // Set by the board list, so not shown as questions.
 export const BOARD_KEYS = ['beetle_c6', 'solar_node', 'tbeam_t3s3'];
