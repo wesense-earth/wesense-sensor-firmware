@@ -336,7 +336,11 @@ void otaRequest(const String&) {
   if (update_mode == 0) return otaSay("ERROR", "Updates are off on this board (update_mode=0)");
   if (!otaPossible()) return otaSay("ERROR", "Updates need WiFi and MQTT on, without deep sleep");
   otaCheckWanted = true;   // run from loop(), not from inside the MQTT callback
+  otaSay("INFO", "Looking for a newer release. Ask for the status in a few minutes to see the version.");
 }
+
+// An answer is queued and will be published from loop().
+bool otaPending() { return otaReport.length() > 0; }
 
 // For developers: push a build over the local network, signed with your own key (tools/release.py push).
 static void otaStartPush() {

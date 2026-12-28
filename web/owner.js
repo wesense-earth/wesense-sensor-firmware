@@ -40,9 +40,16 @@ async function pair(typed) {
 
 export const publicKey = async (typed) => (await pair(typed)).public;
 
-// One command for one board, ready to publish to <board topic>/signed.
-export async function signCommand(typed, mac, path, value = '', counter = Date.now()) {
+// A key as the browser can keep it: it signs, but its private half cannot be read back out.
+export async function ownerKey(typed) {
+  const { secret, public: pub } = await pair(typed);
+  const pkcs8 = await crypto.subtle.exportKey('pkcs8', secret);
+  return { public: pub, secret: await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'Ed25519' }, false, ['sign']) };
+}
+
+// One command for one board, ready to publish to <board topic>/signed. `key` is as typed, or from ownerKey().
+export async function signCommand(key, mac, path, value = '', counter = Date.now()) {
   const body = `${counter} ${path} ${value}`;
-  const signature = await crypto.subtle.sign('Ed25519', (await pair(typed)).secret, text(`wesense-command\n${mac}\n${body}`));
+  const signature = await crypto.subtle.sign('Ed25519', (typeof key === 'string' ? await pair(key) : key).secret, text(`wesense-command\n${mac}\n${body}`));
   return `${hex(signature)} ${body}`;
 }

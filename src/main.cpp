@@ -287,6 +287,8 @@ void handleSystemStatus(const String& payload);
 void handleSystemPower(const String& payload);
 void announceToOwner();
 void obeyOwner(const String& message);
+bool otaPending();
+static bool commandReplied = false;   // whether the command being obeyed has answered
 void batteryMonitoringBegin();
 void handleFactoryReset(const String& payload);
 void handleTestingMode(bool enable, const String& payload);
@@ -4863,9 +4865,16 @@ void obeyOwner(const String& message) {
                                      now > 1600000000 ? (uint64_t)now * 1000 : 0, ed25519Verify, command);
   bool kept = !why && prefs.putULong64("last", command.counter) == sizeof(uint64_t);
   prefs.end();
-  if (why) Serial.printf("MQTT Command: refused: %s\n", why);
-  else if (kept) processCommand(command.path, command.value);
-  else publishCommandResult("ERROR", "Could not write to flash, so the command was not run", command.path);
+  if (why) {
+    Serial.printf("MQTT Command: refused: %s\n", why);
+    if (command.signedByOwner) publishCommandResult("ERROR", "Refused: " + String(why), "refused");
+  } else if (!kept) {
+    publishCommandResult("ERROR", "Could not write to flash, so the command was not run", command.path);
+  } else {
+    commandReplied = false;
+    processCommand(command.path, command.value);
+    if (!commandReplied && !otaPending()) publishCommandResult("INFO", "Received. This command sends nothing back.", command.path);
+  }
 }
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
@@ -6163,8 +6172,12 @@ bool publishCommandResult(const String& status, const String& message, const Str
   }
   
   String topic = String(deviceTopicPrefix) + "/status/command";
-  String payload = "{\"command\":\"" + commandPath + "\",\"status\":\"" + status + "\",\"message\":\"" + message + "\",\"timestamp\":\"" + 
+  static char command[160], text[1600];
+  jsonEscape(commandPath.c_str(), command, sizeof(command));
+  jsonEscape(message.c_str(), text, sizeof(text));
+  String payload = "{\"command\":\"" + String(command) + "\",\"status\":\"" + status + "\",\"message\":\"" + text + "\",\"timestamp\":\"" +
                    (USE_UTC_TIMESTAMPS ? getTimestampUTC() : getTimestamp()) + "\"}";
+  commandReplied = true;
   
   if (ENABLE_DEBUG_OUTPUT) {
     Serial.print("MQTT Command Result: "); Serial.print(status);
@@ -8952,7 +8965,7 @@ void setup() {
       }
       client.setClient(mqttSocket());
       // The library default of 256 bytes silently drops full readings, discovery and command replies.
-      if (!client.setBufferSize(1024)) Serial.println("MQTT: not enough memory for the 1024 byte buffer");
+      if (!client.setBufferSize(2048)) Serial.println("MQTT: not enough memory for the 2048 byte buffer");
 
       client.setServer(mqtt_server, mqtt_port);
       client.setKeepAlive(60);   // 60 seconds keepalive (default 15s too aggressive for sensor reading delays)

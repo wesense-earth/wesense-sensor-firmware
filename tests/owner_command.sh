@@ -79,6 +79,16 @@ int main() {
   assert(open("", pub, 0, 1) && open("system/restart", pub, 0, 1) && open(std::string(2000, 'a'), pub, 0, 1));
   assert(open(std::string(GOOD).substr(0, 128), pub, 0, 1));
   assert(open(GOOD, pub, 0, 0));                         // no clock, no way to tell an old command: refused
+  // Only the owner is told why a command was refused.
+  assert(open(GOOD, pub, 0, 0) && c.signedByOwner);
+  assert(open(STRANGER, pub, 0, 1) && !c.signedByOwner);
+  assert(!open(GOOD, pub, 0, 1) && c.signedByOwner);
+  assert(open("system/restart", pub, 0, 1) && !c.signedByOwner);
+  char json[64];
+  jsonEscape("a \"b\" \\ c\nd\te", json, sizeof(json));
+  assert(!strcmp(json, "a \\\"b\\\" \\\\ c\\nd\\u0009e"));
+  jsonEscape("\"\"\"\"\"\"", json, 10);
+  assert(!strcmp(json, "\\\""  "\\\""));
   puts("PASS  only the owner's new commands for this board are accepted");
 }
 CPP

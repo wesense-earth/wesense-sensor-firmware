@@ -3,6 +3,7 @@
 // with that key's signature, over the board's own ID, and newer than the last one obeyed.
 // Sent as "<signature, 128 hex> <counter> <command path> <value>"; web/owner.js signs them.
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -10,6 +11,7 @@ struct OwnerCommand {
   uint64_t counter;    // the sender's clock in milliseconds
   char path[64];
   const char* value;   // points into the text given
+  bool signedByOwner;  // only then is the sender told why a command was refused
 };
 
 typedef bool (*Ed25519Verify)(const uint8_t* signature, const uint8_t* message, size_t length, const uint8_t* key);
@@ -17,6 +19,7 @@ typedef bool (*Ed25519Verify)(const uint8_t* signature, const uint8_t* message, 
 // Returns NULL and fills `out`, or why the text is refused. nowMs is 0 while the clock is not set.
 inline const char* openOwnerCommand(const char* text, const char* mac, const uint8_t* key, uint64_t lastCounter,
                                     uint64_t nowMs, Ed25519Verify verify, OwnerCommand& out) {
+  out.signedByOwner = false;
   static const char PREFIX[] = "wesense-command\n";
   static char message[1200];
   uint8_t any = 0, signature[64];
@@ -36,6 +39,7 @@ inline const char* openOwnerCommand(const char* text, const char* mac, const uin
   message[head - 1] = '\n';
   memcpy(message + head, body, n - 129);
   if (!verify(signature, (const uint8_t*)message, head + n - 129, key)) return "not signed by this board's owner";
+  out.signedByOwner = true;
   char* end;
   out.counter = strtoull(body, &end, 10);
   const char* path = end + 1;
@@ -49,4 +53,17 @@ inline const char* openOwnerCommand(const char* text, const char* mac, const uin
   if (nowMs > out.counter + 600000ULL || out.counter > nowMs + 600000ULL)
     return "sent at the wrong time: check the sender's clock";
   return NULL;
+}
+
+// Text made safe to sit between quotes in JSON. Stops short of `size` without splitting an escape.
+inline void jsonEscape(const char* in, char* out, size_t size) {
+  size_t n = 0;
+  for (; *in && n + 7 < size; in++) {
+    unsigned char c = (unsigned char)*in;
+    if (c == '"' || c == '\\') { out[n++] = '\\'; out[n++] = c; }
+    else if (c == '\n') { out[n++] = '\\'; out[n++] = 'n'; }
+    else if (c < 0x20) n += snprintf(out + n, 7, "\\u%04x", c);
+    else out[n++] = c;
+  }
+  out[n] = 0;
 }
