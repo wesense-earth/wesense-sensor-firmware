@@ -4819,7 +4819,8 @@ void reconnect() {
   delay(100);  // Increased from 10ms for C3 stability
 
   // Non-blocking connect attempt with short timeout
-  if (client.connect(mqttClientID, mqtt_user, mqtt_password)) {
+  // A sleeping node asks the broker to keep its session, so commands sent while it sleeps wait for it
+  if (client.connect(mqttClientID, mqtt_user, mqtt_password, nullptr, 0, false, nullptr, !wifiSleepConfigured())) {
     if (ENABLE_DEBUG_OUTPUT) Serial.println("MQTT connected successfully!");
     syslog.notice("MQTT connected to " + String(mqtt_server));
     mqttConsecutiveFailures = 0;  // Reset failure counter on success
@@ -6214,7 +6215,7 @@ void subscribeToCommandTopics() {
   // A board with no owner listens for nothing.
   if (!hasOwner()) return;
   String topic = String(deviceTopicPrefix) + "/signed";
-  if (!client.subscribe(topic.c_str()) && ENABLE_DEBUG_OUTPUT) Serial.println("MQTT: could not subscribe for commands");
+  if (!client.subscribe(topic.c_str(), 1) && ENABLE_DEBUG_OUTPUT) Serial.println("MQTT: could not subscribe for commands");
 }
 
 // Publish SCD4x ASC (Automatic Self-Calibration) status

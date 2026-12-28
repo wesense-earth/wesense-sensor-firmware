@@ -27,6 +27,7 @@ extern "C" bool verifyRollbackLater() { return true; }
 static bool otaOnTrial = false;
 static esp_timer_handle_t otaTimer;
 static bool otaCheckWanted = false;
+RTC_DATA_ATTR uint32_t rtc_updateCheckedAt = 0;   // survives deep sleep
 static String otaReport;                      // result waiting for MQTT
 static String otaReportStatus;
 
@@ -37,7 +38,7 @@ static void otaSay(const char* status, const String& message) {
 }
 
 // Trials need the network to stay up, so LoRaWAN-only boards do not update. A sleeping WiFi board
-// does so in the minutes it stays awake after a reset.
+// does so while it is awake.
 static bool otaPossible() {
   return ENABLE_WIFI && ENABLE_MQTT && !WIFI_STOP_AFTER_TIME_SYNC;
 }
@@ -373,12 +374,17 @@ void otaLoop() {
     if (otaBatteryOk()) ArduinoOTA.handle();
   }
 
-  bool due = update_mode == 2 && millis() - lastCheck >= (checked ? OTA_CHECK_EVERY_MS : OTA_FIRST_CHECK_MS);
+  // A node woken from sleep is never up long enough for millis(), so it goes by the clock
+  bool dailyOnWake = isWakeFromDeepSleep() && client.connected() &&
+                     getCurrentUnixTime() - rtc_updateCheckedAt >= OTA_CHECK_EVERY_MS / 1000;
+  bool due = update_mode == 2 &&
+             (dailyOnWake || millis() - lastCheck >= (checked ? OTA_CHECK_EVERY_MS : OTA_FIRST_CHECK_MS));
   if (otaCheckWanted || due) {
     bool asked = otaCheckWanted;
     otaCheckWanted = false;
     checked = true;
     lastCheck = millis();
+    rtc_updateCheckedAt = getCurrentUnixTime();
     otaCheck(asked);
   }
 }
