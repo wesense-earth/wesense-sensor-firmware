@@ -331,7 +331,7 @@ static void otaCheck(bool asked) {
   ESP.restart();
 }
 
-// MQTT command <topic>/command/system/update: "look for a new release now".
+// The owner's signed command system/update: "look for a new release now".
 void otaRequest(const String&) {
   if (update_mode == 0) return otaSay("ERROR", "Updates are off on this board (update_mode=0)");
   if (!otaPossible()) return otaSay("ERROR", "Updates need WiFi and MQTT on, without deep sleep");

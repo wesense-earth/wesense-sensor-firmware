@@ -28,7 +28,8 @@ const unsigned long POST_TX_DELAY_MS = 100;               // Brief delay after T
 const bool INCLUDE_LOCATION_IN_MQTT = true;       // Include location in MQTT payload
 #include "location_privacy.h"
 #include "battery_adc.h"
-#include "owner_login.h"
+#include <sodium.h>
+#include "owner_command.h"
 #include "sht4x_variant.h"
 #include "median_read.h"
 #include "sensor_health.h"
@@ -284,9 +285,8 @@ String getSanitizedHostname();
 void otaRequest(const String& payload);
 void handleSystemStatus(const String& payload);
 void handleSystemPower(const String& payload);
-void handleSystemLogin(const String& payload);
 void announceToOwner();
-void ownerLoginLoop();
+void obeyOwner(const String& message);
 void batteryMonitoringBegin();
 void handleFactoryReset(const String& payload);
 void handleTestingMode(bool enable, const String& payload);
@@ -4846,6 +4846,28 @@ void reconnect() {
 // ======================
 
 // MQTT callback function for handling incoming commands
+static bool ed25519Verify(const uint8_t* signature, const uint8_t* message, size_t length, const uint8_t* key) {
+  return sodium_init() >= 0 && crypto_sign_ed25519_verify_detached(signature, message, length, key) == 0;
+}
+
+// Runs a command if this board's owner signed it. The counter is kept in flash before the command
+// runs, so that no command is obeyed twice, restarts included.
+void obeyOwner(const String& message) {
+  char mac[13];
+  snprintf(mac, sizeof(mac), "%012llx", getMacAsUint64());
+  Preferences prefs;
+  if (!prefs.begin("owner", false)) return;
+  time_t now = time(nullptr);
+  OwnerCommand command;
+  const char* why = openOwnerCommand(message.c_str(), mac, owner_key, prefs.getULong64("last", 0),
+                                     now > 1600000000 ? (uint64_t)now * 1000 : 0, ed25519Verify, command);
+  bool kept = !why && prefs.putULong64("last", command.counter) == sizeof(uint64_t);
+  prefs.end();
+  if (why) Serial.printf("MQTT Command: refused: %s\n", why);
+  else if (kept) processCommand(command.path, command.value);
+  else publishCommandResult("ERROR", "Could not write to flash, so the command was not run", command.path);
+}
+
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
   lastMqttRxTime = millis();  // Update RX indicator for display
 
@@ -4861,24 +4883,11 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     Serial.print("MQTT Command: Received on topic: ");
     Serial.println(topicStr);
     Serial.print("MQTT Command: Payload: ");
-    Serial.println(topicStr.endsWith("/command/system/login") ? String("(not shown)") : message);
+    Serial.println(message);
   }
   
-  // Parse command topic structure: deviceTopicPrefix + "/command/category/target/action"
-  // Examples:
-  //   wesense/v2/nz/auk/office_301274c0e8fc/command/sensor/scd4x/calibrate
-  //   wesense/v2/nz/auk/office_301274c0e8fc/command/device/led/set
-  //   wesense/v2/nz/auk/office_301274c0e8fc/command/system/restart
-  
-  String commandPrefix = String(deviceTopicPrefix) + "/command/";
-  if (topicStr.startsWith(commandPrefix)) {
-    String commandPath = topicStr.substring(commandPrefix.length());
-    processCommand(commandPath, message);
-  } else {
-    if (ENABLE_DEBUG_OUTPUT) {
-      Serial.println("MQTT Command: Topic does not match expected command structure");
-    }
-  }
+  // Commands arrive on one topic, signed by the owner. Nothing else is obeyed.
+  if (topicStr == String(deviceTopicPrefix) + "/signed") obeyOwner(message);
 }
 
 // Process incoming command based on category/target/action structure
@@ -4968,8 +4977,6 @@ void processSystemCommand(const String& commandPath, const String& payload) {
     handleSystemStatus(payload);
   } else if (commandPath == "power") {
     handleSystemPower(payload);
-  } else if (commandPath == "login") {
-    handleSystemLogin(payload);
   } else if (commandPath == "update") {
     otaRequest(payload);
   } else if (commandPath == "factory_reset") {
@@ -5579,61 +5586,25 @@ void handleSystemRestart(const String& payload) {
   ESP.restart();
 }
 
-// A board with an owner login says where it is, on a topic only its owner can read.
+// Whether the board has an owner, and so takes commands at all.
+static bool hasOwner() {
+  for (size_t i = 0; i < sizeof(owner_key); i++)
+    if (owner_key[i]) return true;
+  return false;
+}
+
+// A board with an owner says where it is, under the owner's public key, for their list of boards.
 void announceToOwner() {
-  char mac[13];
+  if (!hasOwner()) return;
+  char mac[13], owner[2 * sizeof(owner_key) + 1];
   snprintf(mac, sizeof(mac), "%012llx", getMacAsUint64());
-  if (!isOwnerLogin(mqtt_user, mac)) return;
+  for (size_t i = 0; i < sizeof(owner_key); i++) snprintf(owner + 2 * i, 3, "%02x", owner_key[i]);
   String name = getNodeName();
   name.replace("\\", "");
   name.replace("\"", "'");
-  String topic = "wesense/own/" + String(mqtt_user).substring(4, 20) + "/" + mac;
+  String topic = String("wesense/own/") + owner + "/" + mac;
   String about = String("{\"topic\":\"") + deviceTopicPrefix + "\",\"name\":\"" + name + "\",\"version\":\"" + FW_VERSION + "\"}";
   client.publish(topic.c_str(), about.c_str(), true);
-}
-
-// The owner login received over MQTT, waiting for the main loop: the connection that
-// delivered it cannot be replaced from inside its own callback.
-static char pendingUser[65] = "", pendingPassword[65] = "", triedPassword[65] = "";
-static unsigned long triedAt = 0;
-
-void handleSystemLogin(const String& payload) {
-  char mac[13];
-  snprintf(mac, sizeof(mac), "%012llx", getMacAsUint64());
-  if (!parseOwnerLogin(payload.c_str(), mac, pendingUser, pendingPassword)) {
-    pendingUser[0] = 0;
-    publishCommandResult("ERROR", "Send this board's owner login: own-<owner>-" + String(mac) + " <password>", "system/login");
-  } else if (!worthTrying(pendingUser, pendingPassword, mqtt_user, mqtt_password, triedPassword, millis() - triedAt)) {
-    pendingUser[0] = 0;
-  }
-}
-
-// Tries the new login and keeps it only if the server accepts it, so a wrong one
-// cannot leave a board out of reach.
-void ownerLoginLoop() {
-  if (!pendingUser[0] || !client.connected()) return;
-  strcpy(triedPassword, pendingPassword);
-  triedAt = millis();
-  client.disconnect();
-  bool accepted = client.connect(mqttClientID, pendingUser, pendingPassword);
-  bool saved = accepted && settingsSave("mqtt_password", pendingPassword) && settingsSave("mqtt_user", pendingUser);
-  if (saved) {
-    strcpy(mqtt_user, pendingUser);
-    strcpy(mqtt_password, pendingPassword);
-  } else {
-    if (accepted) {
-      client.disconnect();
-      settingsSave("mqtt_password", mqtt_password);
-      settingsSave("mqtt_user", mqtt_user);
-    }
-    client.connect(mqttClientID, mqtt_user, mqtt_password);
-  }
-  pendingUser[0] = pendingPassword[0] = 0;
-  if (!client.connected()) return;   // the usual reconnect takes over
-  subscribeToCommandTopics();
-  announceToOwner();
-  if (saved) publishCommandResult("SUCCESS", "Owner login saved", "system/login");
-  else publishCommandResult("ERROR", accepted ? "Could not write to flash" : "The server refused that login (owned by someone else, or not approved yet)", "system/login");
 }
 
 // Whether the node runs from a battery. Saved and applied at once.
@@ -6209,39 +6180,10 @@ void subscribeToCommandTopics() {
     return;
   }
   
-  // Subscribe to wildcard command topic to catch all commands
-  String commandTopic = String(deviceTopicPrefix) + "/command/+/+/+";
-  
-  if (client.subscribe(commandTopic.c_str())) {
-    if (ENABLE_DEBUG_OUTPUT) {
-      Serial.print("MQTT: Subscribed to command topic: ");
-      Serial.println(commandTopic);
-    }
-  } else {
-    if (ENABLE_DEBUG_OUTPUT) {
-      Serial.print("MQTT: Failed to subscribe to command topic: ");
-      Serial.println(commandTopic);
-    }
-  }
-  
-  // Also subscribe to shorter command paths for simpler system commands
-  String systemCommandTopic = String(deviceTopicPrefix) + "/command/system/+";
-  
-  if (client.subscribe(systemCommandTopic.c_str())) {
-    if (ENABLE_DEBUG_OUTPUT) {
-      Serial.print("MQTT: Subscribed to system command topic: ");
-      Serial.println(systemCommandTopic);
-    }
-  } else {
-    if (ENABLE_DEBUG_OUTPUT) {
-      Serial.print("MQTT: Failed to subscribe to system command topic: ");
-      Serial.println(systemCommandTopic);
-    }
-  }
-  
-  if (ENABLE_DEBUG_OUTPUT) {
-    Serial.println("MQTT: Command subscriptions completed");
-  }
+  // A board with no owner listens for nothing.
+  if (!hasOwner()) return;
+  String topic = String(deviceTopicPrefix) + "/signed";
+  if (!client.subscribe(topic.c_str()) && ENABLE_DEBUG_OUTPUT) Serial.println("MQTT: could not subscribe for commands");
 }
 
 // Publish SCD4x ASC (Automatic Self-Calibration) status
@@ -10220,7 +10162,6 @@ uint32_t readAllSensors() {
 // ======================
 void loop() {
   esp_task_wdt_reset();
-  ownerLoginLoop();
   otaLoop();
   settingsSerial();
 

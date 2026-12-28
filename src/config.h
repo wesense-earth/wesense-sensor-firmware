@@ -80,6 +80,7 @@ int update_mode = 0;                   // 0 off, 1 when told over MQTT, 2 automa
 bool update_own = false;               // false: WeSense releases; true: your server and key
 char update_url[129] = "";
 uint8_t update_key[91] = {0};          // your public key, DER
+uint8_t owner_key[32] = {0};           // the public half of the owner key; without one, no commands
 char push_password[65] = "";           // developers: push over the local network
 
 #define S_TEXT(k, v)   {k, SET_TEXT, v, sizeof(v), 0, 0}
@@ -128,7 +129,7 @@ static const Setting SETTINGS[] = {
   S_TEXT("telnet_ip", ALLOWED_TELNET_IP), S_BOOL("syslog_on", ENABLE_SYSLOG), S_TEXT("syslog_host", SYSLOG_SERVER),
   S_INT("syslog_port", SYSLOG_PORT, 1, 65535),
   S_INT("update_mode", update_mode, 0, 2), S_BOOL("update_own", update_own), S_TEXT("update_url", update_url),
-  S_HEX("update_key", update_key), S_SECRET("push_password", push_password),
+  S_HEX("update_key", update_key), S_HEX("owner_key", owner_key), S_SECRET("push_password", push_password),
 };
 const size_t SETTINGS_COUNT = sizeof(SETTINGS) / sizeof(SETTINGS[0]);
 

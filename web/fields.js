@@ -17,6 +17,8 @@ export const BOARD_KEYS = ['beetle_c6', 'solar_node', 'tbeam_t3s3'];
 // Different on every sensor, so never carried from one to another.
 export const PER_SENSOR = ['location', 'node_info', 'latitude', 'longitude', 'altitude', 'dev_eui', 'app_eui', 'app_key'];
 export const SECRETS = ['wifi_password', 'mqtt_password', 'telnet_pass', 'push_password', 'app_eui', 'dev_eui', 'app_key'];
+// The board shows these only as set or not, so an empty field means "keep what is there".
+export const KEEP_IF_EMPTY = [...SECRETS, 'update_key', 'owner_key'];
 
 // Loading a settings file asks before changing anything not listed here (or not a sensor switch, no_*):
 // the rest could redirect or take control of a sensor, or collect its passwords. New settings ask by default.
@@ -130,6 +132,7 @@ export const GROUPS = [
     ['syslog_port', 'Syslog port', ''],
     ['update_own', 'Take updates from my own server', 'Instead of WeSense releases.', yesNo],
     ['update_url', 'Update folder address', 'Starts https:// and ends with /.'],
+    ['owner_key', 'Owner’s public key', 'Filled in by “Own this board” below. Without one the board takes no commands.'],
     ['update_key', 'Your public signing key', 'From tools/release.py keygen --own.'],
     ['push_password', 'Push update password', 'Lets you send a build from your computer. Needs your signing key.'],
   ] },

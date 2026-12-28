@@ -1,6 +1,6 @@
 // The settings page: reads and writes a board's settings over USB serial (protocol: src/settings.h).
-import { PUBLIC_LOGIN, wantsPublicLogin, BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, harmless, loraSfProblem, GROUPS } from './fields.js';
-import { newOwnerKey, boardLogin, topicMac, portable } from './owner.js';
+import { PUBLIC_LOGIN, wantsPublicLogin, BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, KEEP_IF_EMPTY, harmless, loraSfProblem, GROUPS } from './fields.js';
+import { newOwnerKey, publicKey } from './owner.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -90,7 +90,7 @@ function collect() {
   for (const input of $('fields').querySelectorAll('input, select')) {
     if (input.value !== '' && (passwords || !SECRETS.includes(input.name))) values[input.name] = input.value;
   }
-  return { board: boardId, passwords, values: portable(values) };
+  return { board: boardId, passwords, values };
 }
 
 // Added to what is already remembered: a board never tells us its passwords, so empty fields must not wipe them.
@@ -186,7 +186,7 @@ function show(values) {
 // Highlights every field that differs from what the board holds.
 function mark() {
   for (const input of $('fields').querySelectorAll('label input, label select')) {
-    const secret = SECRETS.includes(input.name) || input.name === 'update_key';   // empty means "keep"
+    const secret = KEEP_IF_EMPTY.includes(input.name);
     input.closest('label').classList.toggle('pending', (!secret || input.value !== '') && input.value !== original[input.name]);
   }
 }
@@ -310,7 +310,6 @@ async function connect(done = '') {
       else if (line.includes('=')) values[line.slice(4, line.indexOf('='))] = line.slice(line.indexOf('=') + 1);
     }
     show(values);
-    connectedId = info.match(/\bid=([0-9a-f]+)/)?.[1] ?? '';
     $('own-says').textContent = '';
     $('connect').hidden = true;
     const saved = JSON.parse(localStorage.getItem(CACHE) ?? '{}').values;
@@ -347,8 +346,7 @@ $('restart').addEventListener('click', () => restartBoard(link.port));
 $('download-log').addEventListener('click', () => download('wesense-board-log.txt', $('log').textContent, 'text/plain'));
 
 // ---- Owner key ----
-// The key is never remembered by this page and never sent to a board.
-let connectedId = '';
+// The key is private: this page never remembers it and only its public key goes to a board.
 const ownSays = (text) => { $('own-says').textContent = text; };
 $('own-new').addEventListener('click', () => {
   $('own-key').value = newOwnerKey();
@@ -361,10 +359,10 @@ $('own-copy').addEventListener('click', async () => {
 $('own-save').addEventListener('click', () => download('wesense-owner-key.txt', `${$('own-key').value}\n`, 'text/plain'));
 $('own-use').addEventListener('click', async () => {
   try {
-    fill(await boardLogin($('own-key').value, connectedId));
+    if (!$('settings').elements.owner_key) throw new Error('This board\'s firmware has no owner key: flash the latest version first.');
+    fill({ owner_key: await publicKey($('own-key').value) });
     mark();
-    ownSays('Login filled in (highlighted). Save to put it on the board. A board that is already on the public map stops '
-      + `sending until the server's operator approves it: send them its ID, ${topicMac(connectedId)}.`);
+    ownSays('Public key filled in (highlighted). Save to put it on the board.');
   } catch (e) {
     ownSays(e.message);
   }
@@ -492,8 +490,7 @@ $('settings').addEventListener('submit', async (event) => {
   $('save').disabled = true;
   try {
     const changed = [...$('fields').querySelectorAll('input, select')].filter((input) => {
-      // An empty password or key means "keep what is on the board".
-      const keepIfEmpty = SECRETS.includes(input.name) || input.name === 'update_key';
+      const keepIfEmpty = KEEP_IF_EMPTY.includes(input.name);
       return keepIfEmpty ? input.value : input.value !== original[input.name];
     });
     for (const input of changed) {
