@@ -130,6 +130,7 @@ export const GROUPS = [
     ['syslog_port', 'Syslog port', ''],
     ['update_own', 'Take updates from my own server', 'Instead of WeSense releases.', yesNo],
     ['update_url', 'Update folder address', 'Starts https:// and ends with /.'],
+    ['owner_key', 'Owner’s public key', 'Filled in by “Own this board” below. Without one the board takes no commands.'],
     ['update_key', 'Your public signing key', 'From tools/release.py keygen --own.'],
     ['push_password', 'Push update password', 'Lets you send a build from your computer. Needs your signing key.'],
   ] },

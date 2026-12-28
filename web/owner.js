@@ -1,5 +1,5 @@
-// Owner logins. One secret key stays with the person; each board gets a login made from it,
-// so the key is never stored on a board. The server side is claims.py in the deploy repo.
+// The owner key. It is private: it stays in this browser, which makes from it the public key
+// that goes on a board, and the signature on each command. The board's side is src/owner_command.h.
 const LETTERS = '0123456789abcdefghjkmnpqrstvwxyz';   // no i, l, o or u: easy to copy by hand
 
 export const newOwnerKey = () => [...crypto.getRandomValues(new Uint8Array(32))]
@@ -15,29 +15,28 @@ export function topicMac(id) {
   return bytes.length === 6 ? bytes.join('') : null;
 }
 
-async function hmacHex(key, text) {
-  const encoder = new TextEncoder();
-  const secret = await crypto.subtle.importKey('raw', encoder.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const signature = await crypto.subtle.sign('HMAC', secret, encoder.encode(text));
-  return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
+const hex = (bytes) => [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+const text = (value) => new TextEncoder().encode(value);
 
-export async function boardLogin(typed, id) {
+// The Ed25519 key pair made from an owner key.
+async function pair(typed) {
   const key = tidyKey(typed);
-  if (key.length < 32 || [...key].some((letter) => !LETTERS.includes(letter))) {
+  if (key.length !== 32 || [...key].some((letter) => !LETTERS.includes(letter))) {
     throw new Error('that is not a whole owner key: copy all eight groups of four');
   }
-  const mac = topicMac(id);
-  if (!mac) throw new Error('the board did not report its ID: update its firmware first');
-  return {
-    mqtt_user: `own-${(await hmacHex(key, 'owner-id')).slice(0, 16)}-${mac}`,
-    mqtt_password: await hmacHex(key, `board:${mac}`),
-  };
+  const seed = new Uint8Array(await crypto.subtle.digest('SHA-256', text(`wesense-owner-key\n${key}`)));
+  // The fixed PKCS #8 wrapping of an Ed25519 private key.
+  const wrapped = new Uint8Array([...[0x30, 0x2e, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70, 4, 0x22, 4, 0x20], ...seed]);
+  const secret = await crypto.subtle.importKey('pkcs8', wrapped, { name: 'Ed25519' }, true, ['sign']);
+  const { x } = await crypto.subtle.exportKey('jwk', secret);
+  return { secret, public: hex(Uint8Array.from(atob(x.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))) };
 }
 
-// A board's own login works for that board only, so it is left out of what is kept for other boards.
-export function portable(values) {
-  if (!values.mqtt_user?.startsWith('own-')) return values;
-  const { mqtt_user, mqtt_password, ...rest } = values;
-  return rest;
+export const publicKey = async (typed) => (await pair(typed)).public;
+
+// One command for one board, ready to publish to <board topic>/signed.
+export async function signCommand(typed, mac, path, value = '', counter = Date.now()) {
+  const body = `${counter} ${path} ${value}`;
+  const signature = await crypto.subtle.sign('Ed25519', (await pair(typed)).secret, text(`wesense-command\n${mac}\n${body}`));
+  return `${hex(signature)} ${body}`;
 }

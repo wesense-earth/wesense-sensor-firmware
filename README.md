@@ -84,7 +84,7 @@ There is nothing to compile, and no password is built into any image. The images
 - ⚡ **[Firmware Setup](https://docs.wesense.earth/getting-started/firmware-setup)** — flashing, or building from source
 - ⚙️ **[Firmware Configuration](https://docs.wesense.earth/getting-started/firmware-configuration)** — every setting
 - 🔄 **[Firmware Updates](https://docs.wesense.earth/getting-started/firmware-update)** — over the air or by USB
-- 📡 **[Managing Your Sensor](https://docs.wesense.earth/getting-started/managing-your-sensor)** — MQTT commands, calibration, remote control
+- 📡 **[Managing Your Sensor](https://docs.wesense.earth/getting-started/managing-your-sensor)** — owner keys, commands, calibration
 - 🧰 **[Board Configurations](https://docs.wesense.earth/hardware/board-configurations)** — per-board pin maps
 - 🏠 **[Home Assistant Integration](https://docs.wesense.earth/getting-started/home-assistant)** — auto-discovery setup
 

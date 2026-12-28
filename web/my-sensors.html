@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My sensors - WeSense</title>
+<link rel="icon" href="https://wesense.earth/logos/logo-mark.png">
+<script>
+  // wesense.earth remembers the theme under this key; this page shares it
+  document.documentElement.dataset.theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
+</script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site">
+  <a class="brand" href="https://wesense.earth/"><img src="https://wesense.earth/logos/logo-mark.png" alt="" width="32" height="32">WeSense</a>
+  <a class="app" href="https://map.wesense.earth/#dashboard">Dashboard</a>
+  <a class="app" href="https://map.wesense.earth/#map">Map</a>
+  <a class="app" href="https://map.wesense.earth/#stats">Stats</a>
+  <a class="app" href="https://map.wesense.earth/#visualisations">Visualisations</a>
+  <span class="sep" aria-hidden="true">|</span>
+  <a href="./">Flasher</a>
+  <a href="https://docs.wesense.earth/">Docs</a>
+</header>
+<main class="narrow">
+  <h1>My sensors</h1>
+  <p class="lead">Command the boards that have your owner key.</p>
+  <p>Your key stays in this browser. It signs each command here, and only the command and its signature are sent.</p>
+  <form id="open">
+    <label>Station <input id="station" type="url" required></label>
+    <label>Owner key <input id="key" type="password" autocomplete="off" spellcheck="false" required></label>
+    <label class="inline"><input type="checkbox" id="show"> Show</label>
+    <p><button>Show my sensors</button></p>
+  </form>
+  <p id="says" role="status"></p>
+  <div id="boards"></div>
+</main>
+<script type="module" src="my-sensors.js"></script>
+</body>
+</html>

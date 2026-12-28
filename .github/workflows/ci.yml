@@ -35,6 +35,9 @@ jobs:
       - name: Protobuf round-trip tests
         run: python -m unittest discover -s proto/tests -v
 
+      - name: libsodium, for the owner signature test
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsodium-dev
+
       - name: Host tests
         run: for t in tests/*.sh; do "$t" || exit 1; done
 

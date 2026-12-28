@@ -3,6 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 node --check web/settings.js
+node --check web/my-sensors.js
 node --input-type=module <<'JS'
 import { readFileSync } from 'node:fs';
 import { PUBLIC_LOGIN, wantsPublicLogin, BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, HARMLESS, harmless, loraSfProblem, GROUPS } from './web/fields.js';

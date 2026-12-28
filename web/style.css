@@ -84,3 +84,6 @@ small { display: block; font-size: .875rem; color: var(--muted); }
 :root[data-theme="dark"] #theme::before { content: "☀️"; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 #log::-webkit-resizer { background: #7FB8B2; }
+main.narrow { max-width: 40rem; margin-left: auto; margin-right: auto; }
+.narrow .buttons { justify-content: flex-start; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: .875rem; }

@@ -100,8 +100,11 @@
     <div id="fields"></div>
     <fieldset id="own">
       <legend>Own this board (optional)</legend>
-      <p>With an owner key, the board sends readings only as itself, takes commands only from you, and nobody else can
-        use its place. One key covers all your boards. There is no account: keep the key, because it cannot be recovered.</p>
+      <p><strong>A board with no owner key takes no commands over the network, from anyone.</strong> With your key on it,
+        only you can command it, from <a href="my-sensors.html">My sensors</a>: not the server, and not anyone with an MQTT
+        password. It sends readings either way.</p>
+      <p>The key is private and stays in this browser. Only the public key made from it goes on the board. One key covers all
+        your boards. Keep it: it cannot be recovered, though you can always put a new one on a board you have here.</p>
       <p><button type="button" id="own-new" class="quiet">Create a new owner key</button></p>
       <label>Owner key <input id="own-key" autocomplete="off" spellcheck="false" placeholder="paste your key, or create one"></label>
       <p><button type="button" id="own-copy" class="quiet">Copy the key</button>
