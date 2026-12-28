@@ -45,7 +45,8 @@ inline const char* openOwnerCommand(const char* text, const char* mac, const uin
   out.path[space - path] = 0;
   out.value = space + 1;
   if (out.counter <= lastCounter) return "already obeyed, or older than one that was";
-  if (nowMs && (nowMs > out.counter + 600000ULL || out.counter > nowMs + 600000ULL))
+  if (!nowMs) return "the board's clock is not set yet, so it cannot tell how old this is";
+  if (nowMs > out.counter + 600000ULL || out.counter > nowMs + 600000ULL)
     return "sent at the wrong time: check the sender's clock";
   return NULL;
 }

@@ -1,5 +1,5 @@
 // The settings page: reads and writes a board's settings over USB serial (protocol: src/settings.h).
-import { PUBLIC_LOGIN, wantsPublicLogin, BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, harmless, loraSfProblem, GROUPS } from './fields.js';
+import { PUBLIC_LOGIN, wantsPublicLogin, BOARDS, BOARD_KEYS, PER_SENSOR, SECRETS, KEEP_IF_EMPTY, harmless, loraSfProblem, GROUPS } from './fields.js';
 import { newOwnerKey, publicKey } from './owner.js';
 
 const $ = (id) => document.getElementById(id);
@@ -186,7 +186,7 @@ function show(values) {
 // Highlights every field that differs from what the board holds.
 function mark() {
   for (const input of $('fields').querySelectorAll('label input, label select')) {
-    const secret = SECRETS.includes(input.name) || input.name === 'update_key';   // empty means "keep"
+    const secret = KEEP_IF_EMPTY.includes(input.name);
     input.closest('label').classList.toggle('pending', (!secret || input.value !== '') && input.value !== original[input.name]);
   }
 }
@@ -490,8 +490,7 @@ $('settings').addEventListener('submit', async (event) => {
   $('save').disabled = true;
   try {
     const changed = [...$('fields').querySelectorAll('input, select')].filter((input) => {
-      // An empty password or key means "keep what is on the board".
-      const keepIfEmpty = SECRETS.includes(input.name) || input.name === 'update_key';
+      const keepIfEmpty = KEEP_IF_EMPTY.includes(input.name);
       return keepIfEmpty ? input.value : input.value !== original[input.name];
     });
     for (const input of changed) {

@@ -55,29 +55,30 @@ int main() {
     return openOwnerCommand(kept.c_str(), mac, key, last, now, verify, c);
   };
 
-  assert(!open(GOOD, pub, 0, 0));
+  assert(!open(GOOD, pub, 0, 1));
   assert(!strcmp(c.path, "system/power") && !strcmp(c.value, "battery") && c.counter == 2000);
-  assert(!open(EMPTY, pub, 2000, 0) && !strcmp(c.path, "system/status") && !*c.value);
-  assert(!open(SPACES, pub, 0, 0) && !strcmp(c.value, "Back  shed "));
+  assert(!open(EMPTY, pub, 2000, 1) && !strcmp(c.path, "system/status") && !*c.value);
+  assert(!open(SPACES, pub, 0, 1) && !strcmp(c.value, "Back  shed "));
 
-  assert(open(GOOD, none, 0, 0));                        // no owner: nothing is accepted
-  assert(open(STRANGER, pub, 0, 0));
-  assert(open(ANOTHER_BOARD, pub, 0, 0));
-  assert(open(GOOD, pub, 2000, 0));                      // the same command again
-  assert(open(GOOD, pub, 2001, 0));                      // an older one
+  assert(open(GOOD, none, 0, 1));                        // no owner: nothing is accepted
+  assert(open(STRANGER, pub, 0, 1));
+  assert(open(ANOTHER_BOARD, pub, 0, 1));
+  assert(open(GOOD, pub, 2000, 1));                      // the same command again
+  assert(open(GOOD, pub, 2001, 1));                      // an older one
   assert(!open(GOOD, pub, 0, 2000 + 600000));            // ten minutes on: still taken
   assert(open(GOOD, pub, 0, 2000 + 600001));             // later: too old
   assert(!open(GOOD, pub, 0, 1));                        // a little clock difference is fine
-  assert(!open(FUTURE, pub, 0, 0));
+  assert(!open(FUTURE, pub, 0, 605001));
   assert(open(FUTURE, pub, 0, 5000));                    // far ahead: it would shut out later commands
   std::string changed = GOOD;
   changed.back() ^= 1;
-  assert(open(changed, pub, 0, 0));                      // a changed command is refused
+  assert(open(changed, pub, 0, 1));                      // a changed command is refused
   changed = GOOD;
   changed[0] = changed[0] == 'a' ? 'b' : 'a';
-  assert(open(changed, pub, 0, 0));
-  assert(open("", pub, 0, 0) && open("system/restart", pub, 0, 0) && open(std::string(2000, 'a'), pub, 0, 0));
-  assert(open(std::string(GOOD).substr(0, 128), pub, 0, 0));
+  assert(open(changed, pub, 0, 1));
+  assert(open("", pub, 0, 1) && open("system/restart", pub, 0, 1) && open(std::string(2000, 'a'), pub, 0, 1));
+  assert(open(std::string(GOOD).substr(0, 128), pub, 0, 1));
+  assert(open(GOOD, pub, 0, 0));                         // no clock, no way to tell an old command: refused
   puts("PASS  only the owner's new commands for this board are accepted");
 }
 CPP

@@ -17,6 +17,8 @@ export const BOARD_KEYS = ['beetle_c6', 'solar_node', 'tbeam_t3s3'];
 // Different on every sensor, so never carried from one to another.
 export const PER_SENSOR = ['location', 'node_info', 'latitude', 'longitude', 'altitude', 'dev_eui', 'app_eui', 'app_key'];
 export const SECRETS = ['wifi_password', 'mqtt_password', 'telnet_pass', 'push_password', 'app_eui', 'dev_eui', 'app_key'];
+// The board shows these only as set or not, so an empty field means "keep what is there".
+export const KEEP_IF_EMPTY = [...SECRETS, 'update_key', 'owner_key'];
 
 // Loading a settings file asks before changing anything not listed here (or not a sensor switch, no_*):
 // the rest could redirect or take control of a sensor, or collect its passwords. New settings ask by default.
