@@ -25,31 +25,55 @@
   <wesense-menu></wesense-menu>
   <button id="theme" type="button" aria-label="Toggle dark mode"></button>
 </header>
-<main class="narrow">
+<main id="sensors">
   <h1>My sensors</h1>
-  <p class="lead">Check on your own boards and control them: status, updates, power and restart.</p>
-  <fieldset>
-    <legend>How to use this page</legend>
+  <p class="lead">Check on your own boards and control them.</p>
+  <details>
+    <summary>How to use this page</summary>
     <ol>
       <li><strong>Once per board, over USB:</strong> open the <a href="./">Flasher</a>, connect the board and find
         <em>Own this board</em>. Create a key and save it (or paste the one you have), press
         <em>Use this key for this board</em>, then save the settings.</li>
-      <li><strong>Here:</strong> paste that same key below, or load the file you saved. One key covers all your boards.</li>
-      <li>Press <em>Show my sensors</em>. Each of your boards appears with its buttons.</li>
+      <li><strong>Here:</strong> add that same key below, or load the file you saved. One key covers all your boards.</li>
+      <li>Tick the boards, choose what you want to do, and press <em>Send</em>. Each answer appears under its board.</li>
     </ol>
-    <p>Your key stays in this browser: it signs each command here, and only the command and its signature are sent.
+    <p>A key stays in this browser: it signs each command here, and only the command and its signature are sent.
       <a href="https://docs.wesense.earth/architecture/owner-keys">How this works</a></p>
-  </fieldset>
-  <form id="open">
+  </details>
+  <ul id="keys"></ul>
+  <details id="add">
+    <summary>Add a key</summary>
+    <form id="open">
+      <label>Owner key <input id="key" type="password" autocomplete="off" spellcheck="false" required></label>
+      <label class="inline"><input type="checkbox" id="show"> Show</label>
+      <label>Or load it from a file <input type="file" id="load" accept=".txt,text/plain"></label>
+      <label>A name for this key <input id="name" placeholder="Home" maxlength="40"></label>
+      <label class="inline"><input type="checkbox" id="remember"> Remember this key on this computer
+        <small>Anyone using this browser can then command your boards until you press Forget.</small></label>
+      <p><button>Add key</button></p>
+    </form>
+  </details>
+  <details>
+    <summary>Station</summary>
     <label>Station <input id="station" type="url" required>
       <small>The map your boards report to. Leave it as it is unless your boards use another station.</small></label>
-    <label>Owner key <input id="key" type="password" autocomplete="off" spellcheck="false" required></label>
-    <label class="inline"><input type="checkbox" id="show"> Show</label>
-    <label>Load your key from a file <input type="file" id="load" accept=".txt,text/plain"></label>
-    <p><button>Show my sensors</button></p>
-  </form>
+  </details>
   <p id="says" role="status"></p>
-  <div id="boards"></div>
+  <div id="mine" hidden>
+    <section aria-label="Your boards">
+      <h2>Your boards</h2>
+      <div class="tools">
+        <input id="filter" type="search" placeholder="Filter by name" aria-label="Filter boards by name">
+        <button type="button" id="all" class="quiet">All or none</button>
+        <button type="button" id="refresh" class="quiet">Refresh</button>
+      </div>
+      <ul id="list"></ul>
+    </section>
+    <section aria-label="Commands">
+      <h2>What do you want to do?</h2>
+      <div id="doing"><nav id="groups" aria-label="Command groups"></nav><div id="commands"></div></div>
+    </section>
+  </div>
 </main>
 <script type="module" src="my-sensors.js"></script>
 </body>

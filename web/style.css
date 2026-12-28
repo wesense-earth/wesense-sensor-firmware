@@ -84,6 +84,30 @@ small { display: block; font-size: .875rem; color: var(--muted); }
 :root[data-theme="dark"] #theme::before { content: "☀️"; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 #log::-webkit-resizer { background: #7FB8B2; }
-main.narrow { max-width: 40rem; margin-left: auto; margin-right: auto; }
-.narrow .buttons { justify-content: flex-start; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: .875rem; }
+
+/* My sensors: boards beside commands, one above the other on a phone */
+#sensors { max-width: 75rem; margin-left: auto; margin-right: auto; }
+#keys, #list { list-style: none; padding: 0; }
+#keys li { display: flex; align-items: center; gap: .75rem; margin: .5rem 0; }
+#mine { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(28rem, 100%), 1fr)); gap: 0 2rem; align-items: start; }
+#mine h2 { font-size: 1.5rem; margin-top: 1rem; }
+.tools { display: flex; flex-wrap: wrap; gap: .5rem; }
+.tools input { flex: 1; width: auto; }
+#list li { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .75rem; margin: .5rem 0; }
+#list label { display: flex; gap: .75rem; align-items: center; margin: 0; cursor: pointer; }
+.result { margin-top: .5rem; border-top: 1px solid var(--line); padding-top: .5rem; font-size: .875rem; overflow-wrap: anywhere; }
+.result p { margin: 0; white-space: pre-wrap; }
+.result.failed strong { color: var(--error); }
+.result dl { display: grid; grid-template-columns: auto 1fr; gap: 0 1rem; margin: .25rem 0 0; }
+.result dt { color: var(--muted); }
+.result dd { margin: 0; }
+#doing { display: grid; grid-template-columns: minmax(9rem, 12rem) 1fr; gap: 1rem; align-items: start; }
+#groups { display: flex; flex-direction: column; gap: .25rem; }
+#groups button { text-align: left; border-color: transparent; }
+#groups button[aria-pressed="true"] { background: var(--tint); border-color: var(--brand); }
+#commands h3 { margin-top: 0; }
+.command { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem 1rem; padding: .75rem 0; border-top: 1px solid var(--line); }
+.command > div { flex: 1 1 14rem; }
+.command label { margin: 0; flex: 0 1 9rem; }
+@media (max-width: 34rem) { #doing { grid-template-columns: 1fr; } #groups { flex-direction: row; flex-wrap: wrap; } }
