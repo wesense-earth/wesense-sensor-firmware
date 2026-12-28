@@ -45,7 +45,7 @@ function chooseBoard(id) {
 }
 
 for (const b of BOARDS) {
-  const choice = el('button', { type: 'button', className: 'choice' }, el('img', { src: b.image, alt: '', width: 64, height: 64 }), b.name);
+  const choice = el('button', { type: 'button', className: 'choice' }, el('img', { src: b.image, alt: '', width: 150, height: 150 }), b.name);
   choice.addEventListener('click', () => { $('devices').close(); chooseBoard(b.id); });
   $('device-list').append(choice);
 }

@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 const credits = readFileSync("web/boards/credits.html", "utf8");
 for (const b of BOARDS) {
   assert.ok(existsSync(`web/${b.image}`), `${b.id}: ${b.image} is missing`);
-  if (b.id !== "solar") assert.ok(!b.image.endsWith("generic.svg"), `${b.id} has no picture`);
+  assert.ok(!b.image.endsWith("generic.svg"), `${b.id} has no picture`);
   if (b.image.endsWith(".webp")) assert.ok(credits.includes(b.image.split("/")[1]), `${b.image} is not credited`);
 }
 // The names the station stores (BOARD_TYPE_MAP in the ingester) for the types protobuf_encoder_v2.h sends.

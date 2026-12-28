@@ -111,7 +111,7 @@ Contributions welcome — new sensors, new boards, bug fixes, docs. See the **[C
 
 ## License
 
-AGPL-3.0 — see [LICENSE](LICENSE). The board pictures in `web/boards/` are not covered by it; their authors and terms are in [`web/boards/credits.html`](web/boards/credits.html).
+AGPL-3.0 — see [LICENSE](LICENSE). The board pictures in `web/boards/` are renders of other people’s board designs and part models as well as our own; see [`web/boards/credits.html`](web/boards/credits.html).
 
 ## Support
 
