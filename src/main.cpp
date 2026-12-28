@@ -1911,7 +1911,7 @@ String sht4xDetectedVariant = "SHT4x";  // Will be set during init based on seri
 TMP117 tmp117;  // TMP117 high-precision temperature sensor (±0.1°C)
 bool tmp117Available = false;
 
-XPowersAXP2101 PMU;
+XPowersAXP2101 axp;  // not "PMU": that is the ESP32-C6's own power controller
 bool pmuAvailable = false;
 int batterySensePin = -1;  // Chosen by batteryMonitoringBegin(); -1 = not reading a pin
 
@@ -8081,9 +8081,9 @@ void setup() {
   // Initialize PMU early for T-Beam boards - needed to power the display
   Serial.println("Initializing PMU (AXP2101)...");
   if (!DISABLE_PMU && HAS_PMU()) {
-    if (PMU.begin(Wire, g_boardConfig.pmu_address, g_boardConfig.sda_pin, g_boardConfig.scl_pin)) {
+    if (axp.begin(Wire, g_boardConfig.pmu_address, g_boardConfig.sda_pin, g_boardConfig.scl_pin)) {
       pmuAvailable = true;
-      PMU.enableBattVoltageMeasure();
+      axp.enableBattVoltageMeasure();
       Serial.println("  AXP2101 PMU initialized successfully");
     } else {
       Serial.println("  AXP2101 PMU init failed");
@@ -9410,7 +9410,7 @@ void updateDisplay() {
         
         if (pmuAvailable) {
           display->print("Battery: ");
-          display->print(PMU.getBattVoltage(), 2);
+          display->print(axp.getBattVoltage(), 2);
           display->println(" V");
         }
         break;
@@ -10130,8 +10130,8 @@ uint32_t readAllSensors() {
 
   // --- Battery Monitor (PMU - T-Beam) ---
   if (BATTERY_MONITORING && pmuAvailable) {
-    float batteryVoltage = PMU.getBattVoltage() / 1000.0;
-    float batteryPercent = PMU.getBatteryPercent();
+    float batteryVoltage = axp.getBattVoltage() / 1000.0;
+    float batteryPercent = axp.getBatteryPercent();
 
     Serial.println("PMU Battery:");
     Serial.printf("  Voltage: %.2f V, Level: %.0f%%\n", batteryVoltage, batteryPercent);
