@@ -18,6 +18,12 @@ int main() {
     assert(sht4xVariantFromSerial(0x1000) == nullptr);   // unseen serial: unknown, not a guess
     assert(sht4xVariantFromSerial(0x1800) == nullptr);
     assert(sht4xVariantFromSerial(0x0000) == nullptr);
+    // what `set_model` accepts: a model, or "detect" to read the serial again
+    assert(strcmp(sht4xModelSetting("SHT45"), "SHT45") == 0);
+    assert(strcmp(sht4xModelSetting("sht40"), "SHT40") == 0);
+    assert(strcmp(sht4xModelSetting("detect"), "") == 0);
+    assert(sht4xModelSetting("SHT31") == nullptr);
+    assert(sht4xModelSetting("") == nullptr);
     puts("PASS  sht4x variant");
 }
 CPP

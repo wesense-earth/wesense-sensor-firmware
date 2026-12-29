@@ -129,7 +129,10 @@ typedef enum _wesense_homebrew_v2_SensorModel {
     wesense_homebrew_v2_SensorModel_CM1106C = 12, /* Cubic CM1106-C NDIR CO2 (I2C or UART) */
     wesense_homebrew_v2_SensorModel_TMP117 = 13, /* TI high-precision temperature (±0.1°C) */
     wesense_homebrew_v2_SensorModel_AXP2101 = 14, /* X-Powers PMU (battery management) */
-    wesense_homebrew_v2_SensorModel_MS5611 = 15 /* TE Connectivity high-precision barometric pressure */
+    wesense_homebrew_v2_SensorModel_MS5611 = 15, /* TE Connectivity high-precision barometric pressure */
+    wesense_homebrew_v2_SensorModel_SHT40 = 16, /* SHT4x whose variant is known; SHT4X when it is not */
+    wesense_homebrew_v2_SensorModel_SHT41 = 17,
+    wesense_homebrew_v2_SensorModel_SHT45 = 18
 } wesense_homebrew_v2_SensorModel;
 
 /* DeploymentType - Indoor/Outdoor classification */
@@ -289,8 +292,8 @@ extern "C" {
 #define _wesense_homebrew_v2_ReadingType_ARRAYSIZE ((wesense_homebrew_v2_ReadingType)(wesense_homebrew_v2_ReadingType_PC_100UM+1))
 
 #define _wesense_homebrew_v2_SensorModel_MIN wesense_homebrew_v2_SensorModel_SENSOR_UNKNOWN
-#define _wesense_homebrew_v2_SensorModel_MAX wesense_homebrew_v2_SensorModel_MS5611
-#define _wesense_homebrew_v2_SensorModel_ARRAYSIZE ((wesense_homebrew_v2_SensorModel)(wesense_homebrew_v2_SensorModel_MS5611+1))
+#define _wesense_homebrew_v2_SensorModel_MAX wesense_homebrew_v2_SensorModel_SHT45
+#define _wesense_homebrew_v2_SensorModel_ARRAYSIZE ((wesense_homebrew_v2_SensorModel)(wesense_homebrew_v2_SensorModel_SHT45+1))
 
 #define _wesense_homebrew_v2_DeploymentType_MIN wesense_homebrew_v2_DeploymentType_DEPLOYMENT_UNKNOWN
 #define _wesense_homebrew_v2_DeploymentType_MAX wesense_homebrew_v2_DeploymentType_MIXED
