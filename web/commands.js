@@ -99,8 +99,17 @@ export function readReply(raw) {
 
 // Shown while a board has not answered. `seen` is when it last sent readings, every 5 minutes.
 export function waitingText(seen, now) {
-  if (!seen) return 'Sent. The board has sent no readings yet. Come back in a few minutes.';
+  if (!seen) return 'Sent. The board has sent no readings yet. The answer will appear here by itself.';
   const minutes = Math.max(0, (now - new Date(seen)) / 60000);
-  if (minutes > 11) return `Sent. The board last checked in ${Math.round(minutes)} minutes ago, so it may be offline. A sleeping board answers when it next wakes.`;
-  return `Sent. The board last checked in ${Math.floor(minutes)} min ago. Come back in about ${Math.max(1, Math.ceil(5 - (minutes % 5)))} min.`;
+  if (minutes > 11) return `Sent. The board last checked in ${Math.round(minutes)} minutes ago, so it may be offline. The answer will appear here when it does.`;
+  return `Sent. The board last checked in ${Math.floor(minutes)} min ago. The answer should appear here in about ${Math.max(1, Math.ceil(5 - (minutes % 5)))} min.`;
+}
+
+// What an update came to, going by the version the board reports; null while that is still open.
+// The board's own result comes after a restart, when the station has stopped listening.
+export const UPDATE_WAIT_MS = 600000;
+export function updateOutcome(from, version, elapsedMs) {
+  if (version && version !== from) return `Now running ${version}.`;
+  return elapsedMs < UPDATE_WAIT_MS ? null
+    : `Still running ${from}. It may already be the newest release, or the update did not install: ask for the status.`;
 }
