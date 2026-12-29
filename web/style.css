@@ -44,13 +44,16 @@ progress { width: 100%; margin-top: 1rem; accent-color: var(--brand); }
 #list img { width: 96px; height: 96px; flex: none; }
 .icon { fill: none; stroke: var(--brand); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-dialog { max-width: min(52rem, 92vw); padding: 1.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
+dialog { box-sizing: border-box; max-height: 90vh; max-width: min(52rem, 92vw); padding: 1.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
 dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog h3 { margin-top: 0; }
 .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .75rem; width: min(46rem, 80vw); margin-bottom: 1rem; }
 button.choice { display: flex; flex-direction: column; align-items: center; gap: .5rem; border-color: var(--line); color: var(--text); border-radius: 8px; }
 button.choice.row { flex-direction: row; justify-content: space-between; width: 100%; margin: .5rem 0; }
 #version-list { width: min(28rem, 80vw); margin-bottom: 1rem; }
+/* A long list scrolls between its heading and Cancel, which stay put */
+#devices[open], #versions[open] { display: flex; flex-direction: column; }
+#device-list, #version-list { overflow-y: auto; min-height: 0; }
 
 /* Settings: as many columns as fit, one on a phone */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); gap: 0 1.5rem; align-items: start; }
@@ -72,8 +75,10 @@ small { display: block; font-size: .875rem; color: var(--muted); }
 .log-tools label { margin: .5rem 0; }
 #log { height: 20rem; overflow-y: scroll; resize: vertical; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: .75rem; background: #1E3A3A; color: #E8E4DD; border-radius: 4px; font: 400 .875rem/1.5 var(--mono); }
 #log.big { height: 75vh; }
-#log::-webkit-scrollbar { width: 14px; }   /* always visible, also where the system hides scroll bars */
-#log::-webkit-scrollbar-thumb { background: #7FB8B2; border-radius: 7px; border: 3px solid #1E3A3A; }
+/* always visible, also where the system hides scroll bars */
+#log::-webkit-scrollbar, #device-list::-webkit-scrollbar, #version-list::-webkit-scrollbar { width: 14px; }
+#log::-webkit-scrollbar-thumb, #device-list::-webkit-scrollbar-thumb, #version-list::-webkit-scrollbar-thumb { background: #7FB8B2; border-radius: 7px; border: 3px solid #1E3A3A; }
+#device-list::-webkit-scrollbar-thumb, #version-list::-webkit-scrollbar-thumb { border-color: var(--bg); }
 
 /* Site header, matching wesense.earth */
 .site { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 64px; padding: 0 1.5rem; border-bottom: 1px solid var(--line); font: 500 14px 'DM Sans', system-ui, sans-serif; }
