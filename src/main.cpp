@@ -4819,8 +4819,7 @@ void reconnect() {
   delay(100);  // Increased from 10ms for C3 stability
 
   // Non-blocking connect attempt with short timeout
-  // A sleeping node asks the broker to keep its session, so commands sent while it sleeps wait for it
-  if (client.connect(mqttClientID, mqtt_user, mqtt_password, nullptr, 0, false, nullptr, !wifiSleepConfigured())) {
+  if (client.connect(mqttClientID, mqtt_user, mqtt_password)) {
     if (ENABLE_DEBUG_OUTPUT) Serial.println("MQTT connected successfully!");
     syslog.notice("MQTT connected to " + String(mqtt_server));
     mqttConsecutiveFailures = 0;  // Reset failure counter on success
