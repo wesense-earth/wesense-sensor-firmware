@@ -2,7 +2,7 @@
 // them on, so a key never leaves the browser.
 import { ownerKey, signCommand, topicMac, boardLabel } from './owner.js';
 import { pictureFor } from './fields.js';
-import { GROUPS, readReply, waitingText } from './commands.js';
+import { GROUPS, readReply, waitingText, updateOutcome } from './commands.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (text) => { $('says').textContent = text; };
@@ -80,7 +80,10 @@ async function refresh() {
     if (search !== asked) return;
     boards = found.sort((a, b) => a.name.localeCompare(b.name));
     for (const board of boards) {
-      for (const entry of results.get(board.topic) ?? []) if (entry.pending && entry.ticket) follow(board, entry);
+      for (const entry of results.get(board.topic) ?? []) {
+        if (entry.pending && entry.ticket) follow(board, entry);
+        if (entry.watch) watch(board, entry);
+      }
     }
     for (const topic of ticked) if (!boards.some((b) => b.topic === topic)) ticked.delete(topic);
     if (boards.length === 1) ticked.add(boards[0].topic);
@@ -108,7 +111,7 @@ function resultBox(topic) {
   return element('ol', { className: 'results' }, ...entries.map((result) => {
     const when = [`sent ${clock(result.sent)}`, result.at && `answered ${clock(result.at)}`].filter(Boolean).join(', ');
     const box = element('li', { className: `result${result.ok === false ? ' failed' : ''}` },
-      element('strong', { textContent: `${result.pending ? '…' : result.ok ? '✓' : '✗'} ${result.label}` }),
+      element('strong', { textContent: `${result.pending || result.watch ? '…' : result.ok ? '✓' : '✗'} ${result.label}` }),
       element('small', { textContent: when }));
     if (result.facts) {
       box.append(element('dl', {}, ...result.facts.flatMap(([name, value]) => [element('dt', { textContent: name }), element('dd', { textContent: value })])));
@@ -142,10 +145,40 @@ function save() {
   localStorage.setItem(LOG, JSON.stringify(Object.fromEntries(log.filter(([, entries]) => entries.length))));
 }
 
-function settle(entry, outcome) {
+function settle(board, entry, outcome) {
   Object.assign(entry, { facts: null, at: Date.now() }, outcome, { pending: false });
+  if (entry.update && entry.ok) {
+    Object.assign(entry, { watch: { from: board.version, since: Date.now() },
+      text: 'The board is checking for a newer release. Watching its version for the result...' });
+    watch(board, entry);
+  }
   save();
   drawBoards();
+}
+
+const watched = new WeakSet();
+async function watch(board, entry) {
+  if (watched.has(entry)) return;
+  watched.add(entry);
+  while (entry.watch) {
+    await new Promise((resolve) => setTimeout(resolve, 15000));
+    let found, trouble = '';
+    try {
+      const answer = await post(board.key.station, '/api/owner/boards', { owner: board.key.public });
+      found = answer.boards.find((b) => b.topic === board.topic);
+    } catch (e) {
+      trouble = ` The station could not be asked: ${e.message}`;
+    }
+    const shown = boards.find((b) => b.topic === board.topic);
+    if (found && shown) Object.assign(shown, found);   // its version and type in the list
+    const outcome = updateOutcome(entry.watch.from, found?.version, Date.now() - entry.watch.since);
+    if (outcome) {
+      entry.text = outcome + trouble;
+      delete entry.watch;
+      save();
+    }
+    drawBoards();
+  }
 }
 
 // A sleeping board answers when it next wakes. The station holds the answer; this asks for it.
@@ -158,9 +191,9 @@ async function follow(board, entry) {
     try {
       const answer = await post(board.key.station, '/api/owner/reply', { ticket: entry.ticket });
       if (answer.reply === null && answer.waiting) continue;
-      return settle(entry, { ...readReply(answer.reply), ...(answer.at && { at: answer.at }) });
+      return settle(board, entry, { ...readReply(answer.reply), ...(answer.at && { at: answer.at }) });
     } catch (e) {
-      return settle(entry, { ok: false, text: e.message });
+      return settle(board, entry, { ok: false, text: e.message });
     }
   }
 }
@@ -181,7 +214,7 @@ async function send(command, value, to) {
     && !confirm(`${command.label}${value ? ` (${value})` : ''}: send to ${to.map(boardLabel).join(', ')}?`)) return;
   const label = `${command.label}${command.value && value ? `: ${value}` : ''}`;
   const queue = to.map((board) => {
-    const entry = { key: board.key.public, label, sent: Date.now(), text: 'Waiting for the board...', pending: true };
+    const entry = { key: board.key.public, label, sent: Date.now(), text: 'Waiting for the board...', pending: true, update: command.path === 'system/update' };
     results.set(board.topic, [entry, ...(results.get(board.topic) ?? [])].slice(0, 20));
     return [board, entry];
   });
@@ -196,7 +229,7 @@ async function send(command, value, to) {
         const message = await signCommand(board.key, mac, command.path, value);
         const sent = await post(board.key.station, '/api/owner/command', { topic: board.topic, message });
         if (!sent.ticket) {
-          settle(entry, readReply(sent.reply));
+          settle(board, entry, readReply(sent.reply));
           continue;
         }
         Object.assign(entry, { ticket: sent.ticket, text: await sleeping(board) });
@@ -204,7 +237,7 @@ async function send(command, value, to) {
         drawBoards();
         follow(board, entry);
       } catch (e) {
-        settle(entry, { ok: false, text: e.message });
+        settle(board, entry, { ok: false, text: e.message });
       }
     }
   }));
