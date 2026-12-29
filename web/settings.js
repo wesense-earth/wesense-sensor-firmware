@@ -49,6 +49,14 @@ for (const b of BOARDS) {
   choice.addEventListener('click', () => { $('devices').close(); chooseBoard(b.id); });
   $('device-list').append(choice);
 }
+// A click on the dimmed page around a popup closes it. Not closedby="any", which Safari lacks.
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.addEventListener('click', (e) => {
+    const box = dialog.getBoundingClientRect();
+    const outside = e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+    if (e.target === dialog && outside) dialog.close();
+  });
+}
 $('pick-device').addEventListener('click', () => $('devices').showModal());
 $('pick-firmware').addEventListener('click', () => $('versions').showModal());
 
