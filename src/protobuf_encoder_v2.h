@@ -75,7 +75,13 @@ wesense_homebrew_v2_SensorModel mapSensorModelV2(const char* sensorName) {
     String name = String(sensorName);
     name.toLowerCase();
 
-    if (name.indexOf("sht4") >= 0 || name.indexOf("sht40") >= 0) {
+    if (name.indexOf("sht40") >= 0) {
+        return wesense_homebrew_v2_SensorModel_SHT40;
+    } else if (name.indexOf("sht41") >= 0) {
+        return wesense_homebrew_v2_SensorModel_SHT41;
+    } else if (name.indexOf("sht45") >= 0) {
+        return wesense_homebrew_v2_SensorModel_SHT45;
+    } else if (name.indexOf("sht4") >= 0) {
         return wesense_homebrew_v2_SensorModel_SHT4X;
     } else if (name.indexOf("aht20") >= 0) {
         return wesense_homebrew_v2_SensorModel_AHT20;

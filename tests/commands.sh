@@ -7,6 +7,7 @@ const src = readFileSync("src/main.cpp", "utf8");
 const body = (name) => { const at = src.search(new RegExp(`^void ${name}\\([^;\n]*\\{`, "m")); if (at < 0) throw new Error(name); return src.slice(at, src.indexOf("\n}", at)); };
 const handlers = { processSystemCommand: ["system", "commandPath"], handleSCD4xCommand: ["sensor/scd4x"], handleSCD30Command: ["sensor/scd30"],
   handleCM1106CCommand: ["sensor/cm1106c"], handleSGP41Command: ["sensor/sgp41"], handleBME680Command: ["sensor/bme680"], handleBMP280Command: ["sensor/bmp280"],
+  handleSHT4xCommand: ["sensor/sht4x"],
   handleLEDCommand: ["device/led"], handleConfigCommand: ["device/config"], handleDisplayCommand: ["device/display"] };
 const firmware = new Set();
 for (const [name, [prefix, word = "action"]] of Object.entries(handlers))

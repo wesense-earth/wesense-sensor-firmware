@@ -56,6 +56,10 @@ export const GROUPS = [
   { id: 'bmp280', title: 'Pressure (BMP280)', sensor: /^BMP280/i, commands: [
     run('sensor/bmp280/diagnostic', 'Diagnostic', 'Test the pressure sensor.'),
   ] },
+  { id: 'sht4x', title: 'Temperature (SHT4x)', sensor: /^SHT4/i, commands: [
+    run('sensor/sht4x/status', 'Which SHT4x', 'The model the board reports, and the sensor’s serial number.'),
+    run('sensor/sht4x/set_model', 'Set the SHT4x model', 'Choose the chip that is fitted, or let the serial number say.', { value: { type: 'choice', label: 'Model', options: ['detect', 'SHT40', 'SHT41', 'SHT45'] } }),
+  ] },
   { id: 'location', title: 'Set location', commands: [
     run('device/config/location', 'Move the sensor', 'The new position, in decimal degrees.', { value: { type: 'location' }, confirm: true }),
     run('device/config/location_reset', 'Go back to the built-in position', 'Forget a position set from here.', { confirm: true }),

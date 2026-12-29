@@ -270,6 +270,7 @@ void handleCM1106CCommand(const String& action, const String& payload);
 void handleSGP41Command(const String& action, const String& payload);
 void handleBME680Command(const String& action, const String& payload);
 void handleBMP280Command(const String& action, const String& payload);
+void handleSHT4xCommand(const String& action, const String& payload);
 void handleLEDCommand(const String& action, const String& payload);
 void handleConfigCommand(const String& action, const String& payload);
 void handleDisplayCommand(const String& action, const String& payload);
@@ -1907,6 +1908,21 @@ bool bme680Available = false;
 SensirionI2cSht4x sht4x;
 bool sht4xAvailable = false;
 String sht4xDetectedVariant = "SHT4x";  // Will be set during init based on serial number pattern
+uint32_t sht4xSerialNumber = 0;          // 0 until read
+
+// The model readings are sent under: the sht4x_model setting, else what the serial number says.
+// Returns a sentence saying which and why.
+static String applySht4xModel() {
+  const char* detected = sht4xSerialNumber ? sht4xVariantFromSerial(sht4xSerialNumber >> 16) : nullptr;
+  sht4xDetectedVariant = SHT4X_FORCE[0] ? SHT4X_FORCE : detected ? detected : "SHT4x";
+  String why = SHT4X_FORCE[0] ? "set by sht4x_model" : detected ? "from the serial number" : "serial number not recognised";
+  char serial[16] = "unread";
+  if (sht4xSerialNumber) snprintf(serial, sizeof(serial), "0x%08lX", (unsigned long)sht4xSerialNumber);
+  String says = sht4xDetectedVariant + " (" + why + "), serial " + serial;
+  if (SHT4X_FORCE[0] && detected && strcmp(detected, SHT4X_FORCE) != 0) says += ", but the serial number says " + String(detected);
+  Serial.println("  SHT4x model: " + says);
+  return says;
+}
 
 TMP117 tmp117;  // TMP117 high-precision temperature sensor (±0.1°C)
 bool tmp117Available = false;
@@ -4969,6 +4985,8 @@ void processSensorCommand(const String& commandPath, const String& payload) {
     handleBME680Command(action, payload);
   } else if (sensorTarget == "bmp280") {
     handleBMP280Command(action, payload);
+  } else if (sensorTarget == "sht4x") {
+    handleSHT4xCommand(action, payload);
   } else {
     publishCommandResult("ERROR", "Unknown sensor target: " + sensorTarget, "sensor/" + commandPath);
   }
@@ -5366,6 +5384,27 @@ void handleBMP280Command(const String& action, const String& payload) {
     handleBMP280Diagnostic();
   } else {
     publishCommandResult("ERROR", "Unknown BMP280 action: " + action, "sensor/bmp280/" + action);
+  }
+}
+
+void handleSHT4xCommand(const String& action, const String& payload) {
+  String command = "sensor/sht4x/" + action;
+  if (!sht4xAvailable) {
+    publishCommandResult("ERROR", "SHT4x sensor not available", command);
+  } else if (action == "status") {
+    publishCommandResult("SUCCESS", applySht4xModel(), command);
+  } else if (action == "set_model") {
+    const char* model = sht4xModelSetting(payload.c_str());
+    if (!model) {
+      publishCommandResult("ERROR", "Send SHT40, SHT41, SHT45 or detect", command);
+    } else if (!settingsSave("sht4x_model", model)) {
+      publishCommandResult("ERROR", "Could not write to flash", command);
+    } else {
+      strlcpy(SHT4X_FORCE, model, sizeof(SHT4X_FORCE));
+      publishCommandResult("SUCCESS", applySht4xModel(), command);
+    }
+  } else {
+    publishCommandResult("ERROR", "Unknown SHT4x action: " + action, command);
   }
 }
 
@@ -7498,41 +7537,21 @@ static void initSht4x() {
       Serial.println(" I2C bus.");
       sht4xAvailable = true;
 
-      // Query serial number and attempt to identify SHT40/41/45 variant
-      // Based on empirical testing: SHT41 has upper word 0x151D, SHT40 has 0x0Dxx-0x0Exx range
-      // This is NOT officially documented by Sensirion - treat as best-effort detection
+      // The serial number is what says which SHT4x this is (see SHT4X_SERIALS.md)
       uint32_t sht4xSerial = 0;
       int16_t serialError = sht4x.serialNumber(sht4xSerial);
       if (serialError == 0) {
         uint16_t upperWord = (sht4xSerial >> 16) & 0xFFFF;
 
-        // Attempt auto-detection based on empirical serial number patterns
-        const char* detected = sht4xVariantFromSerial(upperWord);
+        sht4xSerialNumber = sht4xSerial;
         if (ENABLE_DEBUG_OUTPUT) {
           Serial.printf("  Serial: %lu (0x%08lX), upper=0x%04X\n", sht4xSerial, sht4xSerial, upperWord);
         }
-        if (SHT4X_FORCE[0]) {
-          sht4xDetectedVariant = SHT4X_FORCE;
-          Serial.printf("  Variant set to %s by sht4x_model\n", SHT4X_FORCE);
-          if (detected && strcmp(detected, SHT4X_FORCE) != 0) {
-            Serial.printf("  WARNING: the serial number says %s\n", detected);
-          }
-        } else if (detected) {
-          sht4xDetectedVariant = detected;
-          Serial.printf("  Variant detected from serial number: %s\n", detected);
-        } else {
-          sht4xDetectedVariant = "SHT4x";
-          Serial.printf("  Variant unknown: serial prefix 0x%04X is not in sht4x_variant.h. Reporting it as SHT4x; "
-                        "add the serial to SHT4X_SERIALS.md and sht4x_variant.h, or set sht4x_model.\n", upperWord);
-        }
       } else {
-        if (SHT4X_FORCE[0]) {
-          sht4xDetectedVariant = SHT4X_FORCE;
-        } else {
-          sht4xDetectedVariant = "SHT4x";
-        }
-        Serial.printf("  Could not read serial number (error: %d); reporting it as %s.\n", serialError, sht4xDetectedVariant);
+        sht4xSerialNumber = 0;
+        Serial.printf("  Could not read serial number (error: %d).\n", serialError);
       }
+      applySht4xModel();
 
       // Initialize calibration method tracking
       initializeFactoryCalibration("sht4x");
