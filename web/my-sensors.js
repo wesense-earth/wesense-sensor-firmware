@@ -114,7 +114,7 @@ function resultBox(topic) {
       box.append(element('dl', {}, ...result.facts.flatMap(([name, value]) => [element('dt', { textContent: name }), element('dd', { textContent: value })])));
     } else if (result.text) box.append(element('p', { textContent: result.text }));
     return box;
-  }));
+  }), element('li', {}, button('Clear log', () => { results.delete(topic); save(); drawBoards(); }, { className: 'quiet' })));
 }
 
 function drawBoards() {
