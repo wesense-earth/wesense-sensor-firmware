@@ -70,12 +70,12 @@
     </section>
   </div>
 
-  <dialog id="devices">
+  <dialog id="devices" closedby="any">
     <h3>Select your device</h3>
     <div class="choices" id="device-list"></div>
     <form method="dialog"><button class="quiet">Cancel</button></form>
   </dialog>
-  <dialog id="versions">
+  <dialog id="versions" closedby="any">
     <h3>Select firmware</h3>
     <div id="version-list"></div>
     <form method="dialog"><button class="quiet">Cancel</button></form>
@@ -125,7 +125,7 @@
     <pre id="log" tabindex="0"></pre>
   </details>
 
-  <dialog id="confirm-flash">
+  <dialog id="confirm-flash" closedby="any">
     <h3>Flash this board?</h3>
     <p id="flash-summary"></p>
     <form method="dialog" class="buttons">
@@ -134,7 +134,7 @@
     </form>
   </dialog>
 
-  <dialog id="confirm">
+  <dialog id="confirm" closedby="any">
     <form method="dialog">
       <p>Only continue for a file you made yourself. It changes where your sensor connects, or who can update or watch it:</p>
       <ul id="changes"></ul>
