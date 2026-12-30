@@ -2070,8 +2070,8 @@ bool initDisplayEarly() {
   }
 
   // If not found on primary and board has dual I2C, check secondary
-  // Note: ESP32-C3/C6 don't have Wire1
-#if !defined(CONFIG_IDF_TARGET_ESP32C3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
+  // Note: ESP32-C3 doesn't have Wire1
+#if !defined(CONFIG_IDF_TARGET_ESP32C3)
   if (detectedAddress == 0 && HAS_DUAL_I2C()) {
     Serial.println("  Checking secondary I2C bus for display...");
     // Initialize secondary bus temporarily
@@ -2217,7 +2217,7 @@ struct SensorLocation {
 };
 
 // --- Dual I2C Bus Support ---
-// For single I2C controller boards (like ESP32-C3), create a Wire1 reference to Wire
+// For single I2C controller boards (like ESP32-C3), bus 1 is Wire
 // This allows the same code to work on both single and dual I2C controller boards
 
 // Helper function to get the appropriate I2C bus
@@ -2225,11 +2225,11 @@ inline TwoWire* getI2CBus(int busNumber) {
   if (busNumber == 0 || !HAS_DUAL_I2C()) {
     return &Wire;
   } else {
-    #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
-      // ESP32-C3/C6 only have one I2C controller, always return Wire
+    #if defined(CONFIG_IDF_TARGET_ESP32C3)
+      // ESP32-C3 only has one I2C controller, always return Wire
       return &Wire;
     #else
-      // ESP32 classic/S3 with dual I2C support
+      // ESP32 classic/S3/C6 with dual I2C support
       return &Wire1;
     #endif
   }
