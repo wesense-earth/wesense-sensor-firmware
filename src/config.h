@@ -53,6 +53,10 @@ bool DISABLE_TMP117 = false, DISABLE_SHT4X = false, DISABLE_AHT20 = false, DISAB
      DISABLE_BMP280 = false, DISABLE_BMP390 = false, DISABLE_MS5611 = false, DISABLE_BME680 = false,
      DISABLE_PMS5003 = false, DISABLE_INA219 = false, DISABLE_GPS = false, DISABLE_PMU = false,
      DISABLE_DISPLAY = false;
+bool DISABLE_BMP5 = false, DISABLE_INA226 = false, DISABLE_TSL2591 = false, DISABLE_LTR390 = false,
+     DISABLE_SPS30 = false, DISABLE_BMP5_TEMPERATURE = false;
+char BMP5_MODEL[7] = "";               // BMP580 or BMP581: the chip cannot say which it is
+int MIC_CLK_PIN = -1, MIC_DATA_PIN = -1;  // IM73D122 microphone; ESP32 and ESP32-S3 only
 bool DISABLE_TMP117_TEMPERATURE = false, DISABLE_SHT4X_TEMPERATURE = false, DISABLE_SHT4X_HUMIDITY = false,
      DISABLE_AHT20_TEMPERATURE = false, DISABLE_AHT20_HUMIDITY = false, DISABLE_SCD4X_TEMPERATURE = false,
      DISABLE_SCD4X_HUMIDITY = false,
@@ -125,6 +129,9 @@ static const Setting SETTINGS[] = {
   S_BOOL("no_cm1106_co2", DISABLE_CM1106C_CO2), S_BOOL("no_c8co2_co2", DISABLE_C8_CO2_CO2),
   S_BOOL("above_3000m", NODE_ABOVE_3000M), S_BOOL("tbeam_t3s3", FORCE_TBEAM_T3_S3_V12), S_BOOL("beetle_c6", BOARD_IS_BEETLE_C6), S_BOOL("solar_node", BOARD_IS_SOLAR_NODE),
   S_TEXT("sht4x_model", SHT4X_FORCE),
+  S_BOOL("no_bmp5", DISABLE_BMP5), S_BOOL("no_bmp5_t", DISABLE_BMP5_TEMPERATURE), S_TEXT("bmp5_model", BMP5_MODEL),
+  S_BOOL("no_ina226", DISABLE_INA226), S_BOOL("no_tsl2591", DISABLE_TSL2591), S_BOOL("no_ltr390", DISABLE_LTR390),
+  S_BOOL("no_sps30", DISABLE_SPS30), S_INT("mic_clk", MIC_CLK_PIN, -1, 48), S_INT("mic_data", MIC_DATA_PIN, -1, 48),
   S_BOOL("telnet_on", ENABLE_SECURE_TELNET), S_SECRET("telnet_pass", TELNET_PASSWORD),
   S_TEXT("telnet_ip", ALLOWED_TELNET_IP), S_BOOL("syslog_on", ENABLE_SYSLOG), S_TEXT("syslog_host", SYSLOG_SERVER),
   S_INT("syslog_port", SYSLOG_PORT, 1, 65535),

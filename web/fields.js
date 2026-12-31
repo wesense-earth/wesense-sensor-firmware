@@ -29,7 +29,7 @@ export const KEEP_IF_EMPTY = [...SECRETS, 'update_key', 'owner_key'];
 // Loading a settings file asks before changing anything not listed here (or not a sensor switch, no_*):
 // the rest could redirect or take control of a sensor, or collect its passwords. New settings ask by default.
 export const HARMLESS = ['country', 'subdivision', 'name_prefix', 'location', 'deployment', 'node_info', 'node_info_url',
-  'latitude', 'longitude', 'altitude', 'gps_time', 'gmt_offset', 'dst_offset', 'battery', 'battery_pin', 'above_3000m', 'sht4x_model', 'lora_sf'];
+  'latitude', 'longitude', 'altitude', 'gps_time', 'gmt_offset', 'dst_offset', 'battery', 'battery_pin', 'above_3000m', 'sht4x_model', 'bmp5_model', 'mic_clk', 'mic_data', 'lora_sf'];
 export const harmless = (key) => key.startsWith('no_') || HARMLESS.includes(key);
 
 // The WeSense server's published login. It can send readings and nothing else, so it is no secret.
@@ -94,10 +94,18 @@ export const GROUPS = [
     sensor('no_pms5003', 'PMS5003', 'Particulate matter PM1, PM2.5 and PM10.'),
     sensor('no_ms5611', 'MS5611', 'Air pressure (high precision).'),
     sensor('no_bmp390', 'BMP390', 'Air pressure.'),
+    sensor('no_bmp5', 'BMP580 / BMP581 / BMP585', 'Air pressure.'),
+    ['bmp5_model', 'BMP58x model', 'The BMP580 and BMP581 cannot be told apart by the board. Choose the one fitted.', { '': 'Not stated', BMP580: 'BMP580', BMP581: 'BMP581' }],
     sensor('no_bmp280', 'BMP280', 'Air pressure.'),
     sensor('no_bme680', 'BME680', 'Pressure and gas resistance.'),
     ['above_3000m', 'Above 3000 m altitude', 'A genuine MS5611 reads under 700 hPa up there.', yesNo],
     sensor('no_ina219', 'INA219', 'DC power monitor.'),
+    sensor('no_ina226', 'INA226', 'DC power monitor.'),
+    sensor('no_tsl2591', 'TSL2591', 'Light.'),
+    sensor('no_ltr390', 'LTR-390UV', 'UV index.'),
+    sensor('no_sps30', 'SPS30', 'Particulate matter PM1, PM2.5 and PM10.'),
+    ['mic_clk', 'IM73D122 microphone clock pin', 'Noise level, on ESP32 and ESP32-S3 only. Only the level is sent, never sound. -1 means no microphone.'],
+    ['mic_data', 'IM73D122 microphone data pin', '-1 means no microphone.'],
     sensor('no_gps', 'GPS', ''),
     sensor('no_pmu', 'power chip (T-Beam)', ''),
     sensor('no_display', 'OLED screen', ''),
@@ -111,6 +119,7 @@ export const GROUPS = [
     reading('no_scd30_h', 'SCD30 humidity', 'Off by default: humidity reads low when the temperature reads high.'),
     reading('no_bme680_t', 'BME680 temperature'), reading('no_bme680_h', 'BME680 humidity'),
     reading('no_bmp280_t', 'BMP280 temperature'), reading('no_bmp390_t', 'BMP390 temperature'),
+    reading('no_bmp5_t', 'BMP58x temperature'),
     reading('no_ms5611_t', 'MS5611 temperature', 'Off by default: it reports how warm the chip is, not the air.'),
     reading('no_cm1106_co2', 'CM1106-C (I2C) CO2'), reading('no_c8co2_co2', 'CM1106-C (UART) CO2'),
   ] },

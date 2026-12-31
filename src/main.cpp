@@ -121,7 +121,7 @@ const unsigned long DISPLAY_TIMEOUT_MS = 600000; // Turn off display after 10 mi
 const unsigned long BUTTON_DEBOUNCE_MS = 50; // Button debounce time
 
 // --- INA219 Configuration ---
-const uint8_t INA219_I2C_ADDRESS = 0x40; // Default INA219 address (0x40-0x4F depending on A0/A1 pins)
+uint8_t INA219_I2C_ADDRESS = 0x40; // Set to where the bus scan finds it
 // Board specs: Bus Voltage 0-26V, Max Current 3.2A, VCC/Logic 3-5V
 
 // --- Telnet Timeouts ---
@@ -1128,7 +1128,17 @@ struct {
   SensorReading battery = {0, "", 99, false, 0};
   // Gas resistance (BME680)
   SensorReading gas_resistance = {0, "", 99, false, 0};
+  // Light, UV and noise
+  SensorReading light = {0, "", 99, false, 0};
+  SensorReading uv = {0, "", 99, false, 0};
+  SensorReading noise = {0, "", 99, false, 0};
 } currentBestReadings;
+
+static void addExtraReading(ProtobufEncoderV2& encoder, wesense_homebrew_v2_ReadingType type, const SensorReading& reading) {
+  if (!reading.valid) return;
+  encoder.addMeasurement(type, reading.value, reading.sensor_name.c_str());
+  if (ENABLE_DEBUG_OUTPUT) Serial.printf("  + %.2f from %s\n", reading.value, reading.sensor_name.c_str());
+}
 
 // ==========================
 // LORAWAN INITIALIZATION & FUNCTIONS
@@ -1541,6 +1551,10 @@ void sendLoRaWANData() {
     }
   }
 
+  addExtraReading(encoder, wesense_homebrew_v2_ReadingType_LIGHT_LEVEL, currentBestReadings.light);
+  addExtraReading(encoder, wesense_homebrew_v2_ReadingType_UV_INDEX, currentBestReadings.uv);
+  addExtraReading(encoder, wesense_homebrew_v2_ReadingType_NOISE_LEVEL, currentBestReadings.noise);
+
   // Battery level (PMU)
   if (currentBestReadings.battery.valid) {
     encoder.addBattery(currentBestReadings.battery.value,
@@ -1714,6 +1728,9 @@ bool updateSensorReading(const char* measurement_type, float value, const char* 
   else if (strcmp(measurement_type, "power") == 0) current = &currentBestReadings.power;
   else if (strcmp(measurement_type, "battery") == 0) current = &currentBestReadings.battery;
   else if (strcmp(measurement_type, "gas_resistance") == 0) current = &currentBestReadings.gas_resistance;
+  else if (strcmp(measurement_type, "light") == 0) current = &currentBestReadings.light;
+  else if (strcmp(measurement_type, "uv") == 0) current = &currentBestReadings.uv;
+  else if (strcmp(measurement_type, "noise") == 0) current = &currentBestReadings.noise;
   else {
     // Unknown measurement type - publish directly (for unique sensors) with enhanced payload
     publishSensorDataWithCalibration(mqtt_topic, value, "");
@@ -1858,6 +1875,9 @@ void resetSensorHierarchy() {
   currentBestReadings.voc.valid = false;
   currentBestReadings.nox.valid = false;
   currentBestReadings.gas_resistance.valid = false;
+  currentBestReadings.light.valid = false;
+  currentBestReadings.uv.valid = false;
+  currentBestReadings.noise.valid = false;
   // Particulate matter
   currentBestReadings.pm1.valid = false;
   currentBestReadings.pm2_5.valid = false;
@@ -1952,6 +1972,10 @@ C8CO2Data c8co2Data = {0};
 // --- INA219 DC Current Monitor ---
 Adafruit_INA219 ina219(INA219_I2C_ADDRESS);
 bool ina219Available = false;
+// Drivers in extra_sensors.h
+bool bmp5Available = false, ina226Available = false, tsl2591Available = false, ltr390Available = false,
+     sps30Available = false, micAvailable = false;
+static void sleepExtraSensors();
 
 // --- OLED Display ---
 // Display type enumeration for auto-detection
@@ -3994,7 +4018,7 @@ unsigned long calculateWarmupTime() {
   unsigned long warmup = SENSOR_WARMUP_MS;  // Base 10s for SCD4x
 
   // Extended warmup for PM sensors (fan spin-up)
-  if (pms5003Available) {
+  if (pms5003Available || sps30Available) {
     warmup = max(warmup, PM_SENSOR_WARMUP_MS);  // 30s for PM sensors
   }
 
@@ -4146,6 +4170,7 @@ static const char* sensorThatStopsSleep() {
   if (cm1106cAvailable || c8co2Available) return "CM1106-C";
   if (sgp41Available) return "SGP41";
   if (pms5003Available) return "PMS5003";
+  if (sps30Available) return "SPS30";
   if (gpsAvailable) return "GPS";
   return nullptr;
 }
@@ -4177,6 +4202,8 @@ void enterDeepSleep(unsigned long sleepDurationMs) {
   Serial.print(F("[DeepSleep] Sleep duration: "));
   Serial.print(sleepDurationMs / 1000);
   Serial.println(F(" seconds"));
+
+  sleepExtraSensors();
 
   // Save LoRaWAN session before sleeping
 
@@ -6709,6 +6736,10 @@ void publishAllSensorsMQTT(uint32_t cycleTimestamp) {
     }
   }
 
+  addExtraReading(encoder, wesense_homebrew_v2_ReadingType_LIGHT_LEVEL, currentBestReadings.light);
+  addExtraReading(encoder, wesense_homebrew_v2_ReadingType_UV_INDEX, currentBestReadings.uv);
+  addExtraReading(encoder, wesense_homebrew_v2_ReadingType_NOISE_LEVEL, currentBestReadings.noise);
+
   // Battery level (PMU)
   if (currentBestReadings.battery.valid) {
     encoder.addBattery(currentBestReadings.battery.value,
@@ -6994,19 +7025,9 @@ bool isMS5611(uint8_t address, TwoWire &wire) {
   return false;
 }
 
-// Read INA219 manufacturer ID (should be 0x5449 = "TI" for Texas Instruments)
-uint16_t readINA219ManufacturerID(uint8_t address, TwoWire &wire) {
-  wire.beginTransmission(address);
-  wire.write(0xFE); // Manufacturer ID register
-  if (wire.endTransmission() != 0) return 0x0000;
-  
-  wire.requestFrom(address, (uint8_t)2);
-  if (wire.available() >= 2) {
-    uint16_t id = (wire.read() << 8) | wire.read();
-    return id;
-  }
-  return 0x0000;
-}
+enum { R_SHT4X, R_BMP390, R_MS5611, R_BMP5, R_COUNT };
+static void noteReadResult(int i, bool ok);
+#include "extra_sensors.h"
 
 #ifdef CONFIG_IDF_TARGET_ESP32C3
 // ESP32-C3 specific: Try different I2C pin combinations to find sensors
@@ -7340,44 +7361,8 @@ void scanI2CBusForSensors() {
     }
   }
   
-  // Special handling for INA219 - validate with manufacturer ID (0x5449 = "TI")
-  // INA219 can be at 0x40-0x45 via A0/A1 jumpers, potentially conflicting with SHT4x at 0x44
-  uint8_t ina219Addresses[] = {0x40, 0x41, 0x44, 0x45};
-  
-  for (int addrIdx = 0; addrIdx < 4; addrIdx++) {
-    uint8_t addr = ina219Addresses[addrIdx];
-    
-    // Check primary bus
-    if (isI2CDeviceAvailable(addr)) {
-      uint16_t mfgID = readINA219ManufacturerID(addr, Wire);
-      if (mfgID == 0x5449 && !sensorLocations.ina219.found) {
-        sensorLocations.ina219.found = true;
-        sensorLocations.ina219.bus = 0;
-        Serial.print("INA219 found on PRIMARY bus at 0x");
-        Serial.print(addr, HEX);
-        Serial.print(" (Mfg ID: 0x");
-        Serial.print(mfgID, HEX);
-        Serial.println(" = TI)");
-        updateBootStatus("Found INA219");
-      }
-    }
+  scanExtraSensors();
 
-    // Check secondary bus if available
-    if (HAS_DUAL_I2C() && isI2CDeviceAvailable(addr, *getI2CBus(1))) {
-      uint16_t mfgID = readINA219ManufacturerID(addr, *getI2CBus(1));
-      if (mfgID == 0x5449 && !sensorLocations.ina219.found) {
-        sensorLocations.ina219.found = true;
-        sensorLocations.ina219.bus = 1;
-        Serial.print("INA219 found on SECONDARY bus at 0x");
-        Serial.print(addr, HEX);
-        Serial.print(" (Mfg ID: 0x");
-        Serial.print(mfgID, HEX);
-        Serial.println(" = TI)");
-        updateBootStatus("Found INA219");
-      }
-    }
-  }
-  
   // Simple informational message
   Serial.print("Primary I2C bus: SDA="); Serial.print(g_boardConfig.sda_pin);
   Serial.print(", SCL="); Serial.println(g_boardConfig.scl_pin);
@@ -7726,7 +7711,6 @@ static void initMs5611() {
 
 // Sensors the bus scan found: started at boot, and started again each cycle if they are not running,
 // up to the limits in sensor_health.h. A sensor the scan did not find is never retried.
-enum { R_SHT4X, R_BMP390, R_MS5611, R_COUNT };
 struct Retryable {
   const char* name;
   bool* available;
@@ -7738,6 +7722,7 @@ static Retryable retryable[R_COUNT] = {
   {"SHT4x",  &sht4xAvailable,  initSht4x,  []() { return !DISABLE_SHT4X && sensorLocations.sht4x.found; }},
   {"BMP390", &bmp390Available, initBmp390, []() { return !DISABLE_BMP390 && sensorLocations.bmp390.found; }},
   {"MS5611", &ms5611Available, initMs5611, []() { return !DISABLE_MS5611 && sensorLocations.ms5611.found; }},
+  {"BMP58x", &bmp5Available,   initBmp5,   []() { return !DISABLE_BMP5 && bmp5Location.found; }},
 };
 
 // (Takes an index, not the struct: the Arduino build puts generated prototypes above the struct.)
@@ -8641,6 +8626,8 @@ void setup() {
   bmp280Available = bmp280Available && !DISABLE_BMP280;
 
   tryStart(R_BMP390);
+  tryStart(R_BMP5);
+  initExtraSensors();
 
   tryStart(R_MS5611);
 
@@ -8707,6 +8694,7 @@ void setup() {
   if (!DISABLE_INA219 && sensorLocations.ina219.found) {
     TwoWire* ina219Wire = getI2CBus(sensorLocations.ina219.bus);
     
+    ina219 = Adafruit_INA219(INA219_I2C_ADDRESS);
     // Initialize INA219 with custom calibration
     if (ina219.begin(ina219Wire)) {
       // Try different calibration ranges to find the best one for your setup
@@ -9167,11 +9155,11 @@ void updateDisplay() {
   // Determine which screens to show based on available sensors
   // Environment: T/H/P sensors
   bool showEnvironmental = (sht4xAvailable || tmp117Available || aht20Available ||
-                            bme680Available || bmp280Available || bmp390Available || ms5611Available);
+                            bme680Available || bmp280Available || bmp390Available || ms5611Available || bmp5Available);
   // Air Quality: CO2, PM, VOC, NOx sensors
   bool showAirQuality = (scd4xAvailable || scd30Available || cm1106cAvailable ||
-                         sgp41Available || pms5003Available);
-  bool showPowerMonitor = (ina219Available || pmuAvailable);
+                         sgp41Available || pms5003Available || sps30Available);
+  bool showPowerMonitor = (ina219Available || ina226Available || pmuAvailable);
   bool showLoRaStatus = (HAS_LORA() && !DISABLE_LORAWAN);
   bool showNetwork = true;      // Always show network (WiFi/MQTT)
   bool showSystemStatus = true; // Always show system status
@@ -9425,8 +9413,9 @@ void updateDisplay() {
           display->print("Power: ");
           display->print(power, 0);
           display->println(" mW");
-        } else {
-          display->println("INA219: Disabled");
+        } else if (ina226Available) {
+          display->printf("Bus: %.2f V\nCurrent: %.0f mA\nPower: %.0f mW\n",
+                          ina226->getBusVoltage(), ina226->getCurrent_mA(), ina226->getPower_mW());
         }
         
         if (pmuAvailable) {
@@ -9567,7 +9556,7 @@ void updateDisplay() {
         display->println("[Sensors]");
 
         // Build list of available sensors
-        const char* sensorNames[16];  // Max sensors we might have
+        const char* sensorNames[24];  // Max sensors we might have
         int sensorCount = 0;
 
         // I2C Sensors
@@ -9583,6 +9572,12 @@ void updateDisplay() {
         if (cm1106cAvailable) sensorNames[sensorCount++] = "CM1106 (CO2)";
         if (sgp41Available) sensorNames[sensorCount++] = "SGP41 (VOC/NOx)";
         if (ina219Available) sensorNames[sensorCount++] = "INA219 (Power)";
+        if (ina226Available) sensorNames[sensorCount++] = "INA226 (Power)";
+        if (bmp5Available) sensorNames[sensorCount++] = "BMP58x (T/P)";
+        if (tsl2591Available) sensorNames[sensorCount++] = "TSL2591 (Light)";
+        if (ltr390Available) sensorNames[sensorCount++] = "LTR390 (UV)";
+        if (sps30Available) sensorNames[sensorCount++] = "SPS30 (PM)";
+        if (micAvailable) sensorNames[sensorCount++] = "IM73D122 (Noise)";
 
         // UART Sensors
         if (pms5003Available) sensorNames[sensorCount++] = "PMS5003 (PM)";
@@ -9895,6 +9890,9 @@ uint32_t readAllSensors() {
       Serial.println("BMP280: read failed or the readings disagreed");
     }
   }
+
+  // Before the older sensors, so these win a tie on priority
+  readExtraSensors();
 
   // --- Pressure Sensor (BMP390) - higher precision than BMP280 ---
   if (bmp390Available) {
@@ -10336,10 +10334,10 @@ void loop() {
         // Get available screen count (same logic as in updateDisplay)
         // Screens: 0=Environment, 1=AirQuality, 2=Power, 3=LoRa, 4=Network, 5=System, 6=Sensors, 7=LoRaDebug
         bool showEnvironmental = (sht4xAvailable || tmp117Available || aht20Available ||
-                                  bme680Available || bmp280Available || bmp390Available || ms5611Available);
+                                  bme680Available || bmp280Available || bmp390Available || ms5611Available || bmp5Available);
         bool showAirQuality = (scd4xAvailable || scd30Available || cm1106cAvailable ||
-                               sgp41Available || pms5003Available);
-        bool showPowerMonitor = (ina219Available || pmuAvailable);
+                               sgp41Available || pms5003Available || sps30Available);
+        bool showPowerMonitor = (ina219Available || ina226Available || pmuAvailable);
         bool showLoRaStatus = (HAS_LORA() && !DISABLE_LORAWAN);
         bool showNetwork = true;
         bool showSystemStatus = true;

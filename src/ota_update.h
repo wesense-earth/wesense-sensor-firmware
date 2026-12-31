@@ -46,12 +46,14 @@ static bool otaPossible() {
 // In the order of otaSensorMask's bits.
 static const char* const OTA_SENSOR_NAMES[] = {"aht20", "scd4x", "scd30", "cm1106", "sgp41", "bmp280", "bmp390",
                                                "ms5611", "bme680", "sht4x", "tmp117", "pms5003", "c8co2",
-                                               "ina219", "pmu"};
+                                               "ina219", "pmu",
+                                               "bmp5", "ina226", "tsl2591", "ltr390", "sps30"};
 
 static uint32_t otaSensorMask() {
   const bool present[] = {aht20Available, scd4xAvailable, scd30Available, cm1106cAvailable, sgp41Available,
                           bmp280Available, bmp390Available, ms5611Available, bme680Available, sht4xAvailable,
-                          tmp117Available, pms5003Available, c8co2Available, ina219Available, pmuAvailable};
+                          tmp117Available, pms5003Available, c8co2Available, ina219Available, pmuAvailable,
+                          bmp5Available, ina226Available, tsl2591Available, ltr390Available, sps30Available};
   uint32_t mask = 0;
   for (size_t i = 0; i < sizeof(present) / sizeof(present[0]); i++) mask |= (uint32_t)present[i] << i;
   return mask;

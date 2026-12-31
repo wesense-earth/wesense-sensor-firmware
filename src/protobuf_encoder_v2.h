@@ -111,6 +111,24 @@ wesense_homebrew_v2_SensorModel mapSensorModelV2(const char* sensorName) {
         return wesense_homebrew_v2_SensorModel_AXP2101;
     } else if (name.indexOf("ms5611") >= 0) {
         return wesense_homebrew_v2_SensorModel_MS5611;
+    } else if (name.indexOf("bmp58x") >= 0) {
+        return wesense_homebrew_v2_SensorModel_BMP5XX;
+    } else if (name.indexOf("bmp580") >= 0) {
+        return wesense_homebrew_v2_SensorModel_BMP580;
+    } else if (name.indexOf("bmp581") >= 0) {
+        return wesense_homebrew_v2_SensorModel_BMP581;
+    } else if (name.indexOf("bmp585") >= 0) {
+        return wesense_homebrew_v2_SensorModel_BMP585;
+    } else if (name.indexOf("ina226") >= 0) {
+        return wesense_homebrew_v2_SensorModel_INA226;
+    } else if (name.indexOf("tsl2591") >= 0) {
+        return wesense_homebrew_v2_SensorModel_TSL2591;
+    } else if (name.indexOf("ltr-390") >= 0) {
+        return wesense_homebrew_v2_SensorModel_LTR390;
+    } else if (name.indexOf("sps30") >= 0) {
+        return wesense_homebrew_v2_SensorModel_SPS30;
+    } else if (name.indexOf("im73d122") >= 0) {
+        return wesense_homebrew_v2_SensorModel_IM73D122;
     }
     return wesense_homebrew_v2_SensorModel_SENSOR_UNKNOWN;
 }
@@ -170,6 +188,7 @@ float roundSensorValue(wesense_homebrew_v2_ReadingType readingType, float value)
         case wesense_homebrew_v2_ReadingType_PM1:
         case wesense_homebrew_v2_ReadingType_PM2_5:
         case wesense_homebrew_v2_ReadingType_PM10:
+        case wesense_homebrew_v2_ReadingType_NOISE_LEVEL:
             decimals = 1;
             break;
 
@@ -296,7 +315,7 @@ public:
                         float value,
                         const char* sensorName,
                         uint32_t timestamp = 0) {
-        if (measurementCount >= 14) {
+        if (measurementCount >= 17) {
             return false;  // Max measurements reached
         }
 

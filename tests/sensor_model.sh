@@ -26,6 +26,16 @@ int main() {
     assert(mapSensorModelV2("SHT45") == wesense_homebrew_v2_SensorModel_SHT45);
     assert(mapSensorModelV2("SHT4x") == wesense_homebrew_v2_SensorModel_SHT4X);
     assert(mapSensorModelV2("AHT20") == wesense_homebrew_v2_SensorModel_AHT20);
+    assert(mapSensorModelV2("BMP58x") == wesense_homebrew_v2_SensorModel_BMP5XX);
+    assert(mapSensorModelV2("BMP580") == wesense_homebrew_v2_SensorModel_BMP580);
+    assert(mapSensorModelV2("BMP581") == wesense_homebrew_v2_SensorModel_BMP581);
+    assert(mapSensorModelV2("BMP585") == wesense_homebrew_v2_SensorModel_BMP585);
+    assert(mapSensorModelV2("INA219") == wesense_homebrew_v2_SensorModel_INA219);
+    assert(mapSensorModelV2("INA226") == wesense_homebrew_v2_SensorModel_INA226);
+    assert(mapSensorModelV2("TSL2591") == wesense_homebrew_v2_SensorModel_TSL2591);
+    assert(mapSensorModelV2("LTR-390UV") == wesense_homebrew_v2_SensorModel_LTR390);
+    assert(mapSensorModelV2("SPS30") == wesense_homebrew_v2_SensorModel_SPS30);
+    assert(mapSensorModelV2("IM73D122") == wesense_homebrew_v2_SensorModel_IM73D122);
     puts("PASS  sensor model");
 }
 CPP

@@ -2,8 +2,8 @@
 # This file configures how nanopb generates C code
 
 # Set maximum number of sensor measurements in one message
-# 14 sensors covers all common environmental sensors + particle counts
-wesense.homebrew.v2.SensorReadingV2.measurements  max_count:14
+# 17 readings covers all common environmental sensors + particle counts
+wesense.homebrew.v2.SensorReadingV2.measurements  max_count:17
 
 # String field max lengths for SensorReadingV2
 wesense.homebrew.v2.SensorReadingV2.node_name  max_size:25
