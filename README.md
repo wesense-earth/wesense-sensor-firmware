@@ -67,6 +67,12 @@ Every reading carries an Ed25519 signature and a public key. The data is yours, 
 | **BMP390**  | Pressure, Temperature                | I2C       | 0x76/0x77    | High precision barometric pressure (±3 Pa)       |
 | **BMP280**  | Pressure, Temperature                | I2C       | 0x76/0x77    | Barometric pressure with altitude                |
 | **PMS5003** | PM1.0, PM2.5, PM10, Particles        | UART      | GPIO16/17    | Plantower laser particle sensor                  |
+| **BMP580/581/585** | Pressure, Temperature           | I2C       | 0x46, 0x47   | Set `bmp5_model` for a BMP580 or BMP581          |
+| **INA226**  | Voltage, Current, Power              | I2C       | 0x40-0x45    | 0.1 ohm shunt                                    |
+| **TSL2591** | Light                                | I2C       | 0x29         |                                                  |
+| **LTR-390UV** | UV index                           | I2C       | 0x53         |                                                  |
+| **SPS30**   | PM1.0, PM2.5, PM10                   | I2C       | 0x69         | 5 V supply                                       |
+| **IM73D122** | Noise level                         | PDM       | -            | ESP32 and ESP32-S3; set `mic_clk` and `mic_data` |
 | **INA219**  | Voltage, Current, Power              | I2C       | 0x40-0x45    | DC power monitoring (0-26V, 3.2A)                |
 | **AXP2101** | Battery, Voltage, Status             | I2C       | 0x34         | Power management (T-Beam only)                   |
 
