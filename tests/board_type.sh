@@ -19,6 +19,8 @@ int main() {
     // The setting says nothing about other boards.
     assert(mapBoardTypeV2(BOARD_ESP32_C6_BEETLE) == wesense_homebrew_v2_BoardType_DFROBOT_ESP32_C6_BEETLE);
     assert(mapBoardTypeV2(BOARD_ESP32_GENERIC) == wesense_homebrew_v2_BoardType_ESP32_DEVKIT);
+    assert(mapBoardTypeV2(BOARD_RAK3312) == wesense_homebrew_v2_BoardType_RAK3312);
+    assert(mapBoardTypeV2(BOARD_ESP32_C5_GENERIC) == wesense_homebrew_v2_BoardType_ESP32_C5_DEVKIT);
     puts("PASS  board type");
 }
 CPP

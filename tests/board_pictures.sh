@@ -13,7 +13,7 @@ for (const b of BOARDS) {
 }
 // The names the station stores (BOARD_TYPE_MAP in the ingester) for the types protobuf_encoder_v2.h sends.
 for (const [model, id] of [["ESP32 DevKit", "esp32"], ["LilyGo T-Beam", "tbeam"], ["LilyGo T-Beam v0.7", "tbeam"],
-  ["LilyGo T3 S3", "tbeams3"], ["ESP32-S3 DevKit", "s3"], ["ESP32-C3 DevKit", "c3"], ["ESP32-C6 DevKit", "c6"],
+  ["LilyGo T3 S3", "tbeams3"], ["ESP32-S3 DevKit", "s3"], ["ESP32-C3 DevKit", "c3"], ["RAK3312", "rak3312"], ["ESP32-C5 DevKit", "c5"], ["ESP32-C6 DevKit", "c6"],
   ["DFRobot ESP32-C6 Beetle", "beetle"], ["WeSense solar node", "solar"]]) {
   assert.equal(pictureFor(model), BOARDS.find((b) => b.id === id).image, model);
 }
