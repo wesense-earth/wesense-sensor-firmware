@@ -71,7 +71,7 @@ export const GROUPS = [
     ['gps_privacy', 'Published accuracy', 'How closely the public map shows where you are.', { 2: 'About 100 m', 1: 'About 1 km', 0: 'Exact' }],
   ] },
   { title: 'Firmware updates', fields: [
-    ['update_mode', 'Update over WiFi', 'Off unless you choose otherwise. Releases must be signed with the WeSense key, so turning this on means trusting WeSense to publish firmware for your sensor.', { 0: 'Never', 1: 'When I send the MQTT command', 2: 'Automatically, checked daily' }],
+    ['update_mode', 'Update over WiFi', 'My sensors can switch between asking and daily as often as you like, with your owner key. Never can only be changed here, over USB. Releases must be signed with the WeSense key, so updating means trusting WeSense to publish firmware for your sensor.', { 1: 'Only when I ask', 2: 'Automatically, checked daily', 0: 'Never (only USB can turn updates back on)' }],
   ] },
   { title: 'LoRaWAN', fields: [
     ['lorawan_off', 'LoRaWAN', 'Long-range radio for places without WiFi. Needs a board with a LoRa radio.', { 1: 'Off', 0: 'On' }],

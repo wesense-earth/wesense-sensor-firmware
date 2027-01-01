@@ -134,6 +134,16 @@
     </form>
   </dialog>
 
+  <dialog id="confirm-never" class="danger">
+    <h3>Turn updates off for good?</h3>
+    <p>This sensor will never update over WiFi, and My sensors cannot turn updates back on. The only way back is to plug it into a computer by USB, wherever it is mounted.</p>
+    <p>To update only when you choose, pick <strong>Only when I ask</strong> instead.</p>
+    <form method="dialog" class="buttons">
+      <button value="no" autofocus>Cancel</button>
+      <button value="yes" class="quiet">Turn updates off</button>
+    </form>
+  </dialog>
+
   <dialog id="confirm">
     <form method="dialog">
       <p>Only continue for a file you made yourself. It changes where your sensor connects, or who can update or watch it:</p>

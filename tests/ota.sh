@@ -50,6 +50,8 @@ int main(int, char** argv) {
   assert(!otaParseManifest(("b|99999999999|1" + sha + "f" + tail).c_str(), m));
   assert(!otaParseManifest(("b|1|1" + sha + "../f" + tail).c_str(), m));       // not a plain file name
   assert(!otaParseManifest(("b|1|1" + sha + "https://x/f" + tail).c_str(), m));
+  assert(!strcmp(updateModeSetting("daily"), "2") && !strcmp(updateModeSetting("manual"), "1"));
+  assert(!updateModeSetting("") && !updateModeSetting("2") && !updateModeSetting("off"));
   char story[160];
   otaTrialStory(story, sizeof(story), 42, true, "scd4x sht4x", "crash");
   assert(!strcmp(story, "it ran 42 s, connected to MQTT, sensors not found: scd4x sht4x, ended by: crash"));
