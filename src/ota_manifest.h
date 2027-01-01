@@ -73,6 +73,13 @@ inline const char* otaRejectReason(const OtaManifest& m, const char* myBoard, ui
   return NULL;
 }
 
+// The "update_mode" setting for a system/update_mode command, or NULL if the payload is not one.
+inline const char* updateModeSetting(const char* payload) {
+  if (!strcmp(payload, "daily")) return "2";
+  if (!strcmp(payload, "manual")) return "1";
+  return NULL;
+}
+
 // What is known about a trial that did not pass. ending: why the board last restarted, "" if unknown.
 inline void otaTrialStory(char* out, size_t size, uint32_t ranSeconds, bool mqttSeen,
                           const char* missing, const char* ending) {

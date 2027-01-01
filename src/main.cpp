@@ -285,6 +285,7 @@ unsigned long calculateSleepDuration(unsigned long awakeTimeMs);
 void enterDeepSleep(unsigned long sleepDurationMs);
 String getSanitizedHostname();
 void otaRequest(const String& payload);
+void handleSystemUpdateMode(const String& payload);
 void handleSystemStatus(const String& payload);
 void handleSystemPower(const String& payload);
 void announceToOwner();
@@ -5051,6 +5052,8 @@ void processSystemCommand(const String& commandPath, const String& payload) {
     handleSystemPower(payload);
   } else if (commandPath == "update") {
     otaRequest(payload);
+  } else if (commandPath == "update_mode") {
+    handleSystemUpdateMode(payload);
   } else if (commandPath == "factory_reset") {
     handleFactoryReset(payload);
   } else if (commandPath == "testing_enable") {
@@ -5722,6 +5725,7 @@ void handleSystemStatus(const String& payload) {
   String failure = otaLastFailure();
   if (failure.length()) status += "Last failed update: " + failure + ", ";
   status += BATTERY_MONITORING ? "Power: battery, " : "Power: mains, ";
+  status += update_mode == 2 ? "Updates: daily, " : update_mode == 1 ? "Updates: manual, " : "Updates: off, ";
   if (HAS_LORA() && !DISABLE_LORAWAN && lora_sf_now) status += "LoRaWAN: SF" + String(lora_sf_now) + ", ";
   status += "WiFi: " + String(wifiConnected ? "Connected" : "Disconnected") + ", ";
   status += "MQTT: " + String(client.connected() ? "Connected" : "Disconnected") + ", ";

@@ -26,6 +26,8 @@ export const GROUPS = [
   ] },
   { id: 'update', title: 'Update firmware', commands: [
     run('system/update', 'Check for an update', 'Look for a new release now. Updates must be turned on for the board.'),
+    run('system/update_mode', 'Update daily', 'The board looks for a new release by itself, once a day, and installs it. Status shows which is set.', { fixed: 'daily' }),
+    run('system/update_mode', 'Update only when asked', 'The board updates only when you check for an update.', { fixed: 'manual' }),
   ] },
   { id: 'scd4x', title: 'CO2 (SCD4x)', sensor: /^SCD4/i, commands: scd('scd4x', [
     run('sensor/scd4x/asc_status', 'Check auto-calibration', 'Whether it is on.'),

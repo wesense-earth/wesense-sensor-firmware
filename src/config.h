@@ -80,7 +80,7 @@ char SYSLOG_SERVER[65] = "";
 int SYSLOG_PORT = 514;
 
 // Firmware updates (see ota_update.h)
-int update_mode = 0;                   // 0 off, 1 when told over MQTT, 2 automatic
+int update_mode = 1;                   // 0 off (only USB changes it), 1 when the owner asks, 2 daily
 bool update_own = false;               // false: WeSense releases; true: your server and key
 char update_url[129] = "";
 uint8_t update_key[91] = {0};          // your public key, DER

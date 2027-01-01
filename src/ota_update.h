@@ -1,6 +1,6 @@
 // Over-the-air updates. The board fetches a signed list for its board type over HTTPS, from
 // WeSense's releases or from your own server, and installs a newer signed image on trial.
-// Off until update_mode is set. Included by the sketch just before setup().
+// By default only when the owner asks (update_mode). Included by the sketch just before setup().
 #pragma once
 
 #include <ArduinoOTA.h>
@@ -341,6 +341,23 @@ void otaRequest(const String&) {
   if (!otaPossible()) return otaSay("ERROR", "Updates need WiFi and MQTT on");
   otaCheckWanted = true;   // run from loop(), not from inside the MQTT callback
   otaSay("INFO", "Looking for a newer release. Ask for the status in a few minutes to see the version.");
+}
+
+// Daily or manual updates. Saved and applied at once. Turning updates on at all takes the USB cable.
+void handleSystemUpdateMode(const String& payload) {
+  const char* value = updateModeSetting(payload.c_str());
+  if (!value) {
+    publishCommandResult("ERROR", "Send daily or manual", "system/update_mode");
+  } else if (update_mode == 0) {
+    publishCommandResult("ERROR", "Updates are off on this board: turn them on in the Flasher, over USB", "system/update_mode");
+  } else if (update_mode == value[0] - '0') {
+    publishCommandResult("SUCCESS", "Updates are already " + payload, "system/update_mode");
+  } else if (!settingsSave("update_mode", value)) {
+    publishCommandResult("ERROR", "Could not write to flash", "system/update_mode");
+  } else {
+    update_mode = value[0] - '0';
+    publishCommandResult("SUCCESS", "Updates are now " + payload, "system/update_mode");
+  }
 }
 
 // An answer is queued and will be published from loop().
