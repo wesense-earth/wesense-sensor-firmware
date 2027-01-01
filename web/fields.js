@@ -4,9 +4,11 @@
 export const BOARDS = [
   { id: 'esp32', name: 'ESP32 DevKit / WROOM-32', env: 'esp32', set: {}, image: 'boards/esp32.webp', models: ['ESP32 DevKit'] },
   { id: 'tbeam', name: 'LilyGO T-Beam v0.7 / v1.x', env: 'esp32', set: {}, image: 'boards/tbeam.webp', models: ['LilyGo T-Beam', 'LilyGo T-Beam v0.7'] },
-  { id: 's3', name: 'ESP32-S3 DevKit', env: 'esp32s3', set: { tbeam_t3s3: '0' }, image: 'boards/s3.webp', models: ['ESP32-S3 DevKit'] },
-  { id: 'tbeams3', name: 'LilyGO T-Beam T3 S3 v1.2', env: 'esp32s3', set: { tbeam_t3s3: '1' }, image: 'boards/tbeams3.webp', models: ['LilyGo T3 S3'] },
+  { id: 's3', name: 'ESP32-S3 DevKit', env: 'esp32s3', set: { tbeam_t3s3: '0', rak3312: '0' }, image: 'boards/s3.webp', models: ['ESP32-S3 DevKit'] },
+  { id: 'tbeams3', name: 'LilyGO T-Beam T3 S3 v1.2', env: 'esp32s3', set: { tbeam_t3s3: '1', rak3312: '0' }, image: 'boards/tbeams3.webp', models: ['LilyGo T3 S3'] },
+  { id: 'rak3312', name: 'RAK3312 WisBlock', env: 'esp32s3', set: { tbeam_t3s3: '0', rak3312: '1' }, image: 'boards/rak3312.webp', models: ['RAK3312'] },
   { id: 'c3', name: 'ESP32-C3', env: 'esp32c3', set: {}, image: 'boards/c3.webp', models: ['ESP32-C3 DevKit'] },
+  { id: 'c5', name: 'ESP32-C5 DevKit', env: 'esp32c5', set: {}, image: 'boards/c5.webp', models: ['ESP32-C5 DevKit'] },
   { id: 'solar', name: 'WeSense solar node', env: 'esp32c6', set: { beetle_c6: '0', solar_node: '1', battery: '1' }, image: 'boards/solar.webp', models: ['WeSense solar node'] },
   { id: 'c6', name: 'ESP32-C6 (generic)', env: 'esp32c6', set: { beetle_c6: '0', solar_node: '0' }, image: 'boards/c6.webp', models: ['ESP32-C6 DevKit'] },
   { id: 'beetle', name: 'DFRobot Beetle ESP32-C6', env: 'esp32c6', set: { beetle_c6: '1', solar_node: '0' }, image: 'boards/beetle.webp', models: ['DFRobot ESP32-C6 Beetle'] },
@@ -19,7 +21,7 @@ export const pictureFor = (model) => {
 };
 
 // Set by the board list, so not shown as questions.
-export const BOARD_KEYS = ['beetle_c6', 'solar_node', 'tbeam_t3s3'];
+export const BOARD_KEYS = ['beetle_c6', 'rak3312', 'solar_node', 'tbeam_t3s3'];
 // Different on every sensor, so never carried from one to another.
 export const PER_SENSOR = ['location', 'node_info', 'latitude', 'longitude', 'altitude', 'dev_eui', 'app_eui', 'app_key'];
 export const SECRETS = ['wifi_password', 'mqtt_password', 'telnet_pass', 'push_password', 'app_eui', 'dev_eui', 'app_key'];

@@ -113,7 +113,9 @@ const uint8_t DISPLAY_DRIVER_TYPE = 0;
 const unsigned long DISPLAY_UPDATE_INTERVAL_MS = 2000; // Update display every 2 seconds
 const unsigned long DISPLAY_TIMEOUT_MS = 600000; // Turn off display after 10 minutes (600,000ms)
 // Boot button pin varies by ESP32 variant
-#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
+#if defined(CONFIG_IDF_TARGET_ESP32C5)
+  const uint8_t BOOT_BUTTON_PIN = 28;
+#elif defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
   const uint8_t BOOT_BUTTON_PIN = 9; // GPIO9 is the boot button on ESP32-C3/C6
 #else
   const uint8_t BOOT_BUTTON_PIN = 0; // GPIO0 is the boot button on most ESP32 boards
@@ -1155,6 +1157,10 @@ void initializeLoRaWAN() {
   Serial.print(F(", MISO=")); Serial.print(g_boardConfig.lora_miso); 
   Serial.print(F(", MOSI=")); Serial.print(g_boardConfig.lora_mosi); Serial.println(F(")..."));
   Serial.flush();
+  if (g_boardConfig.lora_power >= 0) {
+    pinMode(g_boardConfig.lora_power, OUTPUT);
+    digitalWrite(g_boardConfig.lora_power, HIGH);
+  }
   SPI.begin(g_boardConfig.lora_sck, g_boardConfig.lora_miso, g_boardConfig.lora_mosi);
   Serial.println(F("LoRaWAN: SPI Initialised."));
   Serial.flush();
@@ -1956,8 +1962,8 @@ TinyGPSPlus gps;
 bool gpsAvailable = false;
 
 // --- PMS5003 Air Quality Sensor ---
-// ESP32-C3 and C6 only have UART0 and UART1 (not UART2)
-#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
+// ESP32-C3, C5 and C6 only have UART0 and UART1 (not UART2)
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C5)
 HardwareSerial PMS5003Serial(1); // UART1 for PMS5003 on ESP32-C3/C6
 #else
 HardwareSerial PMS5003Serial(2); // UART2 for PMS5003 on other ESP32 variants
@@ -7827,7 +7833,7 @@ void setup() {
     // ESP32-C3: Uses native USB-CDC, wait briefly but don't hang
     delay(2000); // Longer delay for native USB-CDC initialization
     // Note: ESP32-C3 USB-CDC doesn't support setTxTimeoutMs()
-  #elif defined(CONFIG_IDF_TARGET_ESP32C6)
+  #elif defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C5)
     // ESP32-C6: Don't wait for Serial connection in standalone mode
     delay(1000); // Brief delay for Serial initialization
     // Note: ESP32-C6 USB-Serial/JTAG doesn't support setTxTimeoutMs()
@@ -7898,6 +7904,14 @@ void setup() {
   Serial.print("PMU support: "); Serial.println(HAS_PMU() ? "Yes" : "No");
   Serial.print("GPS support: "); Serial.println(HAS_GPS() ? "Yes" : "No");
   Serial.print("Dual I2C support: "); Serial.println(HAS_DUAL_I2C() ? "Yes" : "No");
+
+  if (g_boardConfig.sensor_power >= 0) {
+    pinMode(g_boardConfig.sensor_power, OUTPUT);
+    digitalWrite(g_boardConfig.sensor_power, HIGH);
+    // Held through deep sleep: sensors stay powered there, as the wake path expects
+    gpio_hold_en((gpio_num_t)g_boardConfig.sensor_power);
+    delay(100);
+  }
   
   // LoRaWAN Configuration Debug Information
   if (HAS_LORA()) {
@@ -7950,7 +7964,7 @@ void setup() {
     Serial.print("   SPI MOSI:  GPIO"); Serial.println(g_boardConfig.lora_mosi);
     
     // Power and capabilities
-    if (g_boardConfig.type == BOARD_TBEAM_T3_S3_V12) {
+    if (g_boardConfig.type == BOARD_TBEAM_T3_S3_V12 || g_boardConfig.type == BOARD_RAK3312) {
       Serial.println("Radio Power: 22dBm (158mW) - SX1262 High Power");
       Serial.println("Radio Features: Long Range, Low Power, Built-in Antenna Switch");
     } else if (g_boardConfig.type == BOARD_TBEAM_V10 || g_boardConfig.type == BOARD_TBEAM_V11) {
@@ -8893,12 +8907,12 @@ void setup() {
   }
   gpsAvailable = gpsAvailable && !DISABLE_GPS && HAS_GPS();
 
-  #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
+  #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C5)
   Serial.println("Initializing UART1 sensors (PMS5003/CM1106-C)...");
     #ifdef CONFIG_IDF_TARGET_ESP32C3
     Serial.println("Note: ESP32-C3 uses UART1 (not UART2) - only one sensor type can be connected at a time");
     #else
-    Serial.println("Note: ESP32-C6 uses UART1 (not UART2) - only one sensor type can be connected at a time");
+    Serial.println("Note: this chip uses UART1 (not UART2) - only one sensor type can be connected at a time");
     #endif
   #else
   Serial.println("Initializing UART2 sensors (PMS5003/CM1106-C)...");
@@ -8911,7 +8925,7 @@ void setup() {
   } else if (!DISABLE_PMS5003 || !DISABLE_C8_CO2) {
     // Start the UART (shared between PMS5003 and CM1106-C CO₂)
     PMS5003Serial.begin(9600, SERIAL_8N1, g_boardConfig.pms5003_rx, g_boardConfig.pms5003_tx);
-    #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6)
+    #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C5)
     Serial.print("UART1 initialized on pins RX:");
     #else
     Serial.print("UART2 initialized on pins RX:");

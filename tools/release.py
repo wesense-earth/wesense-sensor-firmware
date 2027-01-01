@@ -7,7 +7,7 @@ REPO = Path(__file__).resolve().parent.parent
 KEYS = Path.home() / ".wesense"
 RELEASE_KEY = KEYS / "ota_private.pem"   # signs official releases
 OWN_KEY = KEYS / "own_private.pem"       # signs builds for your own boards
-BOARDS = ("esp32", "esp32s3", "esp32c3", "esp32c6")
+BOARDS = ("esp32", "esp32s3", "esp32c3", "esp32c5", "esp32c6")
 MAX_SIGNATURE = 512                      # the ESP32 core reads a padded signature of this size
 
 

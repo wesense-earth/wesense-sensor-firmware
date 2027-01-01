@@ -18,7 +18,9 @@ enum BoardType {
     BOARD_TBEAM_V10,
     BOARD_TBEAM_V11,
     BOARD_TBEAM_T3_S3_V12,
-    BOARD_ESP32_C6_GENERIC
+    BOARD_ESP32_C6_GENERIC,
+    BOARD_RAK3312,
+    BOARD_ESP32_C5_GENERIC
 };
 
 // Board configuration structure
@@ -48,6 +50,10 @@ struct BoardConfig {
     int lora_sck;
     int lora_miso;
     int lora_mosi;
+    int lora_power;  // Antenna switch supply, held high while the radio is used; -1 = none
+
+    // Switched supply for the sensor connectors; -1 = always powered
+    int sensor_power;
     
     // GPS pins (if present)
     int gps_rx;
@@ -71,11 +77,14 @@ struct BoardConfig {
 // Forward declaration for user override
 extern bool FORCE_TBEAM_T3_S3_V12;
 extern bool BOARD_IS_BEETLE_C6;
+extern bool FORCE_RAK3312;
 
 // Board detection function
 BoardType detectBoard() {
     // Check for manual override first
     #ifdef CONFIG_IDF_TARGET_ESP32S3
+    // Chosen in the flasher. Returns before the T-Beam probe, which would drive this board's radio pins
+    if (FORCE_RAK3312) return BOARD_RAK3312;
     if (FORCE_TBEAM_T3_S3_V12) {
         Serial.println("🔧 Manual override: Forcing T-Beam T3 S3 v1.2 configuration");
         return BOARD_TBEAM_T3_S3_V12;
@@ -85,6 +94,10 @@ BoardType detectBoard() {
 #ifdef CONFIG_IDF_TARGET_ESP32C6
     // Nothing on the board tells a Beetle from any other C6, so it is a setting (beetle_c6)
     return BOARD_IS_BEETLE_C6 ? BOARD_ESP32_C6_BEETLE : BOARD_ESP32_C6_GENERIC;
+#endif
+
+#ifdef CONFIG_IDF_TARGET_ESP32C5
+    return BOARD_ESP32_C5_GENERIC;
 #endif
 
     // Method 2: Check for ESP32-C3 compile target
@@ -210,6 +223,8 @@ BoardConfig getBoardConfig(BoardType type = BOARD_UNKNOWN) {
     
     BoardConfig config = {};
     config.battery_pin = -1;
+    config.lora_power = -1;
+    config.sensor_power = -1;
     config.battery_ratio = 2.0;  // Equal resistors, also assumed for BATTERY_ADC_PIN
     
     switch (type) {
@@ -394,6 +409,55 @@ BoardConfig getBoardConfig(BoardType type = BOARD_UNKNOWN) {
             config.led_pin = 48;  // GPIO48 - common built-in LED on S3 boards
             break;
             
+        // RAKwireless WisBlock core (ESP32-S3 + SX1262). Pins: RAK datasheet and Meshtastic's rak3312 variant
+        case BOARD_RAK3312:
+            config.type = type;
+            config.name = "RAK3312 WisBlock";
+            config.hasLoRa = true;
+            config.hasDualI2C = true;
+            config.sda_pin = 9;    // I2C1, the WisBlock sensor slots
+            config.scl_pin = 40;
+            config.sda_pin2 = 17;  // I2C2
+            config.scl_pin2 = 18;
+            config.lora_nss = 7;
+            config.lora_rst = 8;
+            config.lora_dio0 = -1;
+            config.lora_dio1 = 47;
+            config.lora_dio2 = -1; // Drives the RF switch inside the module
+            config.lora_busy = 48;
+            config.lora_sck = 5;
+            config.lora_miso = 3;
+            config.lora_mosi = 6;
+            config.lora_power = 4;
+            config.sensor_power = 14;  // 3V3_S on the WisBlock base board
+            config.gps_rx = -1;
+            config.gps_tx = -1;
+            config.pms5003_rx = 44;    // UART1 on the base board
+            config.pms5003_tx = 43;
+            config.led_pin = 46;       // Green
+            config.battery_pin = 1;
+            config.battery_ratio = 1.667;  // WisBlock base board divider
+            break;
+
+        // Espressif ESP32-C5-DevKitC-1 pins
+        case BOARD_ESP32_C5_GENERIC:
+            config.type = type;
+            config.name = "ESP32-C5 Generic";
+            config.hasLoRa = false;
+            config.hasDualI2C = true; // Wire1 is the low-power controller, fixed to GPIO 2/3
+            config.sda_pin = 0;
+            config.scl_pin = 1;
+            config.sda_pin2 = 2;
+            config.scl_pin2 = 3;
+            config.lora_nss = config.lora_rst = config.lora_dio0 = config.lora_dio1 = config.lora_dio2 = -1;
+            config.lora_sck = config.lora_miso = config.lora_mosi = -1;
+            config.gps_rx = -1;
+            config.gps_tx = -1;
+            config.pms5003_rx = 12;
+            config.pms5003_tx = 11;
+            config.led_pin = -1;      // The on-board LED is an addressable RGB one
+            break;
+
         case BOARD_ESP32_GENERIC:
         default:
             config.type = BOARD_ESP32_GENERIC;
