@@ -7761,6 +7761,9 @@ static void noteReadResult(int i, bool ok) {
 // interrupt watchdog restarts the board.
 void waitIfBatteryFlat() {
   if (!BATTERY_MONITORING) return;
+  // A wake from sleep runs until the supply dips: stopping early only loses readings, and
+  // sensors left powered drain the cell either way. The reserve is for starts and brownouts.
+  if (esp_reset_reason() == ESP_RST_DEEPSLEEP) return;
   int pin = BATTERY_ADC_PIN;
   float ratio = 2.0;  // Equal resistors, as for every divider the firmware knows
 #ifdef CONFIG_IDF_TARGET_ESP32C6
